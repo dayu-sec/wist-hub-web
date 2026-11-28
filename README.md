@@ -17,3 +17,7 @@
 
 - `warp-hub-ctrl` 的管理面契约（见其 README 与设计稿 §7）。
 - 凭据：只放 `warp-hub-web` 自己的访问令牌，不出现 TCR / ghcr 的任何凭据。
+
+## 设计
+
+需求与方案见 [`../warp-hub-ctrl/docs/artifact-and-image-distribution.md`](../warp-hub-ctrl/docs/artifact-and-image-distribution.md)。
