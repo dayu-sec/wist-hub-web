@@ -1,0 +1,210 @@
+name: Release
+
+# 推 `v*.*.*` / `v*.*.*-*` tag → 构建并推送镜像到 ghcr.io。
+#
+# 与 `wist-field-web` 同一套做法：**分架构原生构建**（amd64 → ubuntu-24.04，
+# arm64 → ubuntu-24.04-arm），最后只合并 manifest，不搬层。
+# 不用 `platforms: linux/amd64,linux/arm64` 一次构建：arm64 会在 amd64 runner 上走 QEMU，
+# 镜像里的 `npm ci` 能把单次发布拖到二十分钟以上。
+#
+# 本工作流只出 ghcr 镜像。腾讯云 TCR 的同步是可选镜像源（国内站点用），
+# 需要时按 `wist-field-web/.github/workflows/release-tcr.yml` 单独加一个工作流。
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+      - "v*.*.*-*"
+
+permissions:
+  contents: read
+
+jobs:
+  # 1. 发版前先校验：构建必须通过才发镜像。
+  #
+  #    ci.yml 的 push 过滤是 `branches`，**tag 推送不会触发它**，
+  #    所以这里必须再跑一遍，否则镜像可以在完全未经校验的情况下发布。
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  docker-amd64:
+    name: Docker image (linux/amd64)
+    needs: [verify]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push to ghcr by digest
+        id: ghcr
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          build-args: |
+            APP_VERSION=${{ github.ref_name }}
+          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,push=true
+          cache-from: type=gha,scope=warp-hub-web-amd64
+          cache-to: type=gha,mode=max,scope=warp-hub-web-amd64
+
+      - name: Export digest
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/digests
+          ghcr="${{ steps.ghcr.outputs.digest }}"
+          [ -n "${ghcr}" ] || { echo "::error::build-push 没有返回 digest"; exit 1; }
+          printf '%s' "${ghcr#sha256:}" > /tmp/digests/ghcr-amd64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digests-amd64
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  docker-arm64:
+    name: Docker image (linux/arm64)
+    needs: [verify]
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push to ghcr by digest
+        id: ghcr
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          build-args: |
+            APP_VERSION=${{ github.ref_name }}
+          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,push=true
+          cache-from: type=gha,scope=warp-hub-web-arm64
+          cache-to: type=gha,mode=max,scope=warp-hub-web-arm64
+
+      - name: Export digest
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/digests
+          ghcr="${{ steps.ghcr.outputs.digest }}"
+          [ -n "${ghcr}" ] || { echo "::error::build-push 没有返回 digest"; exit 1; }
+          printf '%s' "${ghcr#sha256:}" > /tmp/digests/ghcr-arm64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digests-arm64
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # 2. 合并两个架构的 digest → 多架构 manifest（只写 manifest，不搬层）。
+  docker-manifest:
+    name: Compose multi-arch manifest
+    needs: [docker-amd64, docker-arm64]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digests-*
+          path: /tmp/digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image tags
+        id: meta
+        run: |
+          # 预发布 tag 只推该 tag，**不覆盖 :latest**。
+          ghcr="ghcr.io/${{ github.repository }}"
+          ghcr_tags="${ghcr}:${{ github.ref_name }}"
+          case "${{ github.ref_name }}" in
+            *-*) ;;
+            *) ghcr_tags="$(printf '%s\n%s' "$ghcr_tags" "$ghcr:latest")" ;;
+          esac
+          printf 'ghcr_tags<<__EOF__\n%s\n__EOF__\n' "$ghcr_tags" >> "$GITHUB_OUTPUT"
+
+      - name: Verify per-arch digests
+        run: |
+          set -euo pipefail
+          ghcr="ghcr.io/${{ github.repository }}"
+          for f in /tmp/digests/ghcr-*; do
+            docker buildx imagetools inspect "${ghcr}@sha256:$(cat "$f")" > /dev/null
+          done
+          [ "$(find /tmp/digests -name 'ghcr-*' | wc -l | tr -d ' ')" -eq 2 ] || { echo "::error::期望 2 个 ghcr digest"; exit 1; }
+
+      - name: Create ghcr multi-arch manifest
+        env:
+          TAGS: ${{ steps.meta.outputs.ghcr_tags }}
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && args+=(-t "$tag")
+          done <<< "$TAGS"
+          sources=()
+          for f in /tmp/digests/ghcr-*; do
+            sources+=("ghcr.io/${{ github.repository }}@sha256:$(cat "$f")")
+          done
+          docker buildx imagetools create "${args[@]}" "${sources[@]}"
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && docker buildx imagetools inspect "$tag"
+          done <<< "$TAGS"
+
+# 本仓交付物就是镜像，因此没有单独的 GitHub Release job（与 wist-field-web 一致）。

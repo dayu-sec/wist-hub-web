@@ -1,0 +1,333 @@
+import { getToken, notifyUnauthorized } from './auth'
+
+/** 管理面的错误信封：`{ "error": { "code", "message" } }`。 */
+export class ApiError extends Error {
+  readonly code: string
+  readonly status: number
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getToken()
+  const headers = new Headers(init?.headers)
+  headers.set('Accept', 'application/json')
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  let response: Response
+  try {
+    response = await fetch(path, { ...init, headers, credentials: 'same-origin' })
+  } catch (err) {
+    throw new ApiError(0, 'network_error', `无法连接管理面：${String(err)}`)
+  }
+
+  if (response.status === 401) {
+    notifyUnauthorized()
+  }
+
+  const text = await response.text()
+  let payload: unknown = null
+  if (text) {
+    try {
+      payload = JSON.parse(text)
+    } catch {
+      payload = null
+    }
+  }
+
+  if (!response.ok) {
+    const envelope = payload as { error?: { code?: string; message?: string } } | null
+    const code = envelope?.error?.code ?? `http_${response.status}`
+    const message = envelope?.error?.message ?? (text || response.statusText || '请求失败')
+    throw new ApiError(response.status, code, message)
+  }
+
+  return (payload ?? null) as T
+}
+
+export interface PollerState {
+  enabled: boolean
+  interval_secs: number
+}
+
+/** `GET /healthz`（ctrl 的自查：进程 + 账本 + 轮询 + 计数）。 */
+export interface HubHealth {
+  status: string
+  version: string
+  ledger: string
+  targets: number
+  sources: number
+  poller: PollerState
+}
+
+export function getHealth(): Promise<HubHealth> {
+  return request<HubHealth>('/healthz')
+}
+
+export interface RunSummary {
+  id: number
+  component: string
+  version: string
+  source_digest: string
+  state: string
+  actor: string
+  error_code: string | null
+  message: string | null
+  started_at: string
+  finished_at: string | null
+}
+
+export interface SyncsResponse {
+  runs: RunSummary[]
+}
+
+export function listSyncs(): Promise<SyncsResponse> {
+  return request<SyncsResponse>('/api/syncs')
+}
+
+export interface StorageInfo {
+  name: string
+  target: string | null
+  kind: string
+  region: string
+  bucket: string
+  prefix: string
+  endpoint: string
+  has_credentials: boolean
+}
+
+export interface TargetInfo {
+  name: string
+  registry: string
+  namespace: string | null
+  insecure: boolean
+  has_credentials: boolean
+  /** 该云配套的对象存储（target 的子项）；没配为 null。 */
+  storage: StorageInfo | null
+}
+
+export interface SourceInfo {
+  component: string
+  image: string
+  registry: string
+  repository: string
+  releases: boolean
+  storage: string[] | null
+  has_credentials: boolean
+}
+
+export interface TargetsResponse {
+  targets: TargetInfo[]
+  sources: SourceInfo[]
+}
+
+export function getTargets(): Promise<TargetsResponse> {
+  return request<TargetsResponse>('/api/targets')
+}
+
+export interface NewSourceInput {
+  /** `owner/repo` 或 GitHub URL；后端推导组件名与 ghcr 地址。 */
+  repo?: string
+  component?: string
+  registry?: string
+  repository?: string
+  username?: string
+  password?: string
+  releases?: boolean
+  storage?: string[]
+}
+
+export type AddedSource = SourceInfo
+
+export interface AddSourceResponse {
+  source: AddedSource
+  sources: SourceInfo[]
+  notes: string[]
+}
+
+/** `POST /api/sources`：写 `<配置名>.d/<component>.toml` 并热更新内存配置。 */
+export function addSource(input: NewSourceInput): Promise<AddSourceResponse> {
+  return request<AddSourceResponse>('/api/sources', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export interface TargetDetail {
+  target: string
+  state: string
+  target_digest: string | null
+  blobs_total: number
+  blobs_done: number
+  bytes_total: number
+  bytes_done: number
+  error: string | null
+  updated_at: string
+}
+
+export interface BlobDetail {
+  target: string
+  digest: string
+  size: number
+  state: string
+  attempts: number
+  updated_at: string
+}
+
+export interface SyncDetail {
+  run: RunSummary
+  targets: TargetDetail[]
+  blobs: BlobDetail[]
+}
+
+export function getSync(id: number): Promise<SyncDetail> {
+  return request<SyncDetail>(`/api/syncs/${id}`)
+}
+
+export interface ReleaseAsset {
+  id: number
+  name: string
+  size: number
+  content_type?: string | null
+  state?: string | null
+  digest?: string | null
+}
+
+export interface ReleaseInfo {
+  tag_name: string
+  draft: boolean
+  published_at?: string | null
+  assets: ReleaseAsset[]
+}
+
+export interface SourceArtifacts {
+  component: string
+  image: {
+    registry: string
+    repository: string
+    image: string
+    tags: string[]
+    error: string | null
+  }
+  releases: ReleaseInfo[]
+  release_error: string | null
+}
+
+/** 源详情页的 best-effort 探测：ghcr tags + GitHub Releases。 */
+export function getSourceArtifacts(component: string): Promise<SourceArtifacts> {
+  return request<SourceArtifacts>(
+    `/api/sources/${encodeURIComponent(component)}/artifacts`,
+  )
+}
+
+export interface DownloadImage {
+  target: string
+  reference: string
+  state: string | null
+  digest: string | null
+}
+
+export interface DownloadPackage {
+  storage: string
+  key: string
+  file: string
+  size: number
+  sha256: string | null
+  state: string
+  download_path: string
+  url?: string
+  expires_at?: string
+  error?: string
+  provider?: string
+  region?: string
+  endpoint?: string
+  bucket?: string
+  prefix?: string
+  access_token_type?: string
+  access_token?: string
+}
+
+export interface ComponentDownloads {
+  component: string
+  version: string
+  expires_in: number
+  images: DownloadImage[]
+  packages: DownloadPackage[]
+}
+
+/** 组件下载地址：镜像引用 + 包签名 URL。`version` 省略时由 ctrl 选最新。 */
+export function getComponentDownloads(
+  component: string,
+  version?: string,
+  expires = 300,
+): Promise<ComponentDownloads> {
+  const params = new URLSearchParams()
+  if (version) params.set('version', version)
+  params.set('expires', String(expires))
+  return request<ComponentDownloads>(
+    `/api/components/${encodeURIComponent(component)}/downloads?${params.toString()}`,
+  )
+}
+
+export type ProbeKind =
+  | 'health'
+  | 'meta'
+  | 'targets'
+  | 'syncs'
+  | 'sync_detail'
+  | 'components'
+  | 'storages'
+  | 'downloads'
+  | 'source_artifacts'
+  | 'manual'
+  | 'none'
+
+export interface ApiEndpointMeta {
+  method: string
+  path: string
+  summary: string
+  auth: boolean
+  probe: ProbeKind
+  external?: boolean
+  write?: boolean
+}
+
+export interface ApiMeta {
+  version: string
+  endpoints: ApiEndpointMeta[]
+}
+
+/** ctrl 自述的接口清单（WEB 不维护第二份）。 */
+export function getApiMeta(): Promise<ApiMeta> {
+  return request<ApiMeta>('/api/meta')
+}
+
+/**
+ * 校验一串令牌能不能读管理面。
+ *
+ * ctrl 没有单独的登录端点：拿 `/api/targets` 当探针（只读、不回声凭据）。
+ * 成功才会把令牌存进 `sessionStorage`。
+ */
+export async function authenticate(token: string): Promise<void> {
+  const response = await fetch('/api/targets', {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    credentials: 'same-origin',
+  })
+  if (response.ok) return
+  let code = `http_${response.status}`
+  let message = response.statusText || '令牌不可用'
+  try {
+    const payload = (await response.json()) as { error?: { code?: string; message?: string } }
+    code = payload.error?.code ?? code
+    message = payload.error?.message ?? message
+  } catch {
+    // 非 JSON 就保留状态码文案。
+  }
+  throw new ApiError(response.status, code, message)
+}
