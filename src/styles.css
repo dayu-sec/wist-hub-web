@@ -1123,6 +1123,54 @@ a:focus-visible {
   line-height: 1.55;
 }
 
+/* 接口清单：基地址 / token / 徽标一行；自检条；卡片纵向堆叠。 */
+.api-head {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr) max-content;
+  gap: 10px 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.api-head__label {
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.api-head__badges {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--text-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.self-check-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.card-stack {
+  display: grid;
+  gap: 16px;
+}
+
+@media (max-width: 1100px) {
+  .api-head {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .api-head__badges {
+    grid-column: 1 / -1;
+  }
+}
+
 /* ============================================================================
  * 页内分段 tab（数据面接入：证据 / Atlas / 运行指标）
  *

@@ -150,7 +150,7 @@ export default function App() {
         />
       )
     ) : route.tab === 'api' ? (
-      <ApiPage runs={runs} topology={topology} />
+      <ApiPage />
     ) : route.id !== null ? (
       <SyncDetailPage id={route.id} onBack={() => navigate('syncs')} />
     ) : (

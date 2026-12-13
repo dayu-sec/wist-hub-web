@@ -9,7 +9,7 @@ const TAB_LABELS: Record<Tab, string> = {
   overview: '总览',
   syncs: '同步记录',
   targets: '目标与源',
-  api: '接口自检',
+  api: '接口清单',
 }
 
 const NAV: { tab: Tab; icon: ReactNode }[] = [

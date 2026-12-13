@@ -275,53 +275,68 @@ export function getComponentDownloads(
   )
 }
 
-export type ProbeKind =
-  | 'health'
-  | 'meta'
-  | 'targets'
-  | 'syncs'
-  | 'sync_detail'
-  | 'components'
-  | 'storages'
-  | 'downloads'
-  | 'source_artifacts'
-  | 'manual'
-  | 'none'
-
-export interface ApiEndpointMeta {
-  method: string
-  path: string
-  summary: string
-  auth: boolean
-  probe: ProbeKind
-  external?: boolean
-  write?: boolean
+export interface ApiProbe {
+  id: string
+  label: string
+  covers: string
+  url: string
+  status: 'ok' | 'warning' | 'unavailable' | 'not_configured' | 'not_verified'
+  latency_ms: number
+  detail: string
+  checked_at_ms: number
 }
 
-export interface OpenEndpointMeta {
-  method: string
-  path: string
-  summary: string
-}
-
-/** 开放面是**另一个监听**上的另一份契约；这里只是控制台的展示视图。 */
-export interface OpenSurfaceMeta {
+/** 管理面聚合器：探活结果 + OpenAPI（接口清单的唯一真源）。 */
+export interface ApiStatus {
   enabled: boolean
-  listen?: string | null
-  public_base_url?: string | null
+  listen_addr?: string | null
+  base_url?: string | null
+  credentials_enabled: boolean
+  /** 文档字段名（第一个角色）；`required_roles` 是完整列表。 */
+  required_role?: string
   required_roles: string[]
-  endpoints: OpenEndpointMeta[]
+  checked_at_ms: number
+  interfaces: ApiProbe[]
+  openapi: unknown
 }
 
-export interface ApiMeta {
-  version: string
-  endpoints: ApiEndpointMeta[]
-  open?: OpenSurfaceMeta
+export interface SelfCheckResult {
+  id: string
+  label: string
+  method: string
+  path: string
+  expect: number
+  http_status: number | null
+  /** `null` = 跳过（例如没有样机），不是失败。 */
+  ok: boolean | null
+  latency_ms: number
+  detail: string
+  body?: unknown
+  body_truncated?: boolean
 }
 
-/** ctrl 自述的接口清单（WEB 不维护第二份）。 */
-export function getApiMeta(): Promise<ApiMeta> {
-  return request<ApiMeta>('/api/meta')
+export interface SelfCheckResponse {
+  enabled: boolean
+  checked_at_ms: number
+  listen_addr?: string | null
+  base_url?: string | null
+  required_role?: string
+  required_roles?: string[]
+  results: SelfCheckResult[]
+}
+
+/** 探活 + OpenAPI：页面只打管理面，不直连业务 listener。 */
+export function getApiStatus(): Promise<ApiStatus> {
+  return request<ApiStatus>('/api/api-status')
+}
+
+/** 主动自检：只收被验证的令牌，调哪几条由服务端写死。 */
+export function runSelfCheck(token?: string): Promise<SelfCheckResponse> {
+  return request<SelfCheckResponse>('/api/api-self-check', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(token ? { token } : {}),
+  })
 }
 
 /**
