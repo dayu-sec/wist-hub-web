@@ -7,7 +7,13 @@ import {
   type SelfCheckResponse,
 } from '../api'
 import { Badge, Empty } from '../components/ui'
-import { baseUrlOf, curlForOperation, operationsOf } from '../openapi'
+import {
+  baseUrlOf,
+  curlForOperation,
+  operationsOf,
+  paramKey,
+  type OpenApiOperation,
+} from '../openapi'
 
 const PLACEHOLDER_BASE = 'https://<开放面地址>'
 
@@ -219,66 +225,12 @@ export function ApiPage() {
           ) : (
             <div className="card-stack">
               {operations.map((operation) => (
-                <article className="card" key={`${operation.method} ${operation.path}`}>
-                  <div className="card__header">
-                    <div>
-                      <h2 className="card__title">
-                        <Badge tone={operation.method === 'GET' ? 'blue' : 'amber'}>
-                          {operation.method}
-                        </Badge>{' '}
-                        <code>{operation.path}</code> {operation.summary}
-                      </h2>
-                    </div>
-                    <span className="card__aside muted">
-                      {operation.requiresToken ? `需要令牌 · 角色 ${role}` : '匿名'}
-                    </span>
-                  </div>
-
-                  <details className="details">
-                    <summary className="details__summary">调用示例</summary>
-                    <div className="details__body">
-                      <pre className="codeblock__code codeblock__code--wrap">
-                        {curlForOperation(operation, baseUrl)}
-                      </pre>
-
-                      {operation.parameters.length ? (
-                        <div className="table-wrap">
-                          <table className="data-table">
-                            <thead>
-                              <tr>
-                                <th>参数</th>
-                                <th>位置</th>
-                                <th>类型</th>
-                                <th>必填</th>
-                                <th>说明</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {operation.parameters.map((parameter) => (
-                                <tr key={`${parameter.location}:${parameter.name}`}>
-                                  <td className="cell-mono">{parameter.name}</td>
-                                  <td className="cell-nowrap">{parameter.location}</td>
-                                  <td className="cell-mono">{parameter.type}</td>
-                                  <td className="cell-nowrap">
-                                    {parameter.required ? '是' : '否'}
-                                  </td>
-                                  <td>{parameter.description ?? '—'}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : null}
-
-                      <p className="note">
-                        <strong>响应：</strong>
-                        {operation.responses
-                          .map((response) => `${response.status} ${response.description}`)
-                          .join(' · ')}
-                      </p>
-                    </div>
-                  </details>
-                </article>
+                <OperationCard
+                  key={`${operation.method} ${operation.path}`}
+                  operation={operation}
+                  baseUrl={baseUrl}
+                  role={role}
+                />
               ))}
             </div>
           )}
@@ -291,4 +243,121 @@ export function ApiPage() {
 function describe(err: unknown): string {
   if (err instanceof ApiError) return `${err.code}：${err.message}`
   return String(err)
+}
+
+/** 一张接口卡片：参数可填，curl 跟着变。 */
+function OperationCard({
+  operation,
+  baseUrl,
+  role,
+}: {
+  operation: OpenApiOperation
+  baseUrl: string | null
+  role: string
+}) {
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      operation.parameters.map((parameter) => [
+        paramKey(parameter),
+        parameter.default !== undefined && parameter.default !== null
+          ? String(parameter.default)
+          : '',
+      ]),
+    ),
+  )
+  // path 参数在前：那是必须先填的。
+  const ordered = [...operation.parameters].sort(
+    (left, right) =>
+      Number(right.location === 'path') - Number(left.location === 'path'),
+  )
+
+  return (
+    <article className="card">
+      <div className="card__header">
+        <div>
+          <h2 className="card__title">
+            <Badge tone={operation.method === 'GET' ? 'blue' : 'amber'}>
+              {operation.method}
+            </Badge>{' '}
+            <code>{operation.path}</code> {operation.summary}
+          </h2>
+        </div>
+        <span className="card__aside muted">
+          {operation.requiresToken ? `需要令牌 · 角色 ${role}` : '匿名'}
+        </span>
+      </div>
+
+      <details className="details">
+        <summary className="details__summary">调用示例</summary>
+        <div className="details__body">
+          {ordered.length ? (
+            <div className="param-inputs">
+              {ordered.map((parameter) => (
+                <label className="param-field" key={paramKey(parameter)}>
+                  <span className="param-field__label">
+                    {parameter.name}{' '}
+                    <span className="muted">
+                      （{parameter.location}
+                      {parameter.required ? ' · 必填' : ''}）
+                    </span>
+                  </span>
+                  <input
+                    className="input"
+                    value={values[paramKey(parameter)] ?? ''}
+                    onChange={(event) =>
+                      setValues((current) => ({
+                        ...current,
+                        [paramKey(parameter)]: event.target.value,
+                      }))
+                    }
+                    placeholder={parameter.required ? '必填' : '可选'}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+              ))}
+            </div>
+          ) : null}
+
+          <pre className="codeblock__code codeblock__code--wrap">
+            {curlForOperation(operation, baseUrl, '${TOKEN}', values)}
+          </pre>
+
+          {operation.parameters.length ? (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>参数</th>
+                    <th>位置</th>
+                    <th>类型</th>
+                    <th>必填</th>
+                    <th>说明</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {operation.parameters.map((parameter) => (
+                    <tr key={`${parameter.location}:${parameter.name}`}>
+                      <td className="cell-mono">{parameter.name}</td>
+                      <td className="cell-nowrap">{parameter.location}</td>
+                      <td className="cell-mono">{parameter.type}</td>
+                      <td className="cell-nowrap">{parameter.required ? '是' : '否'}</td>
+                      <td>{parameter.description ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+
+          <p className="note">
+            <strong>响应：</strong>
+            {operation.responses
+              .map((response) => `${response.status} ${response.description}`)
+              .join(' · ')}
+          </p>
+        </div>
+      </details>
+    </article>
+  )
 }

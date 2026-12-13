@@ -13,6 +13,8 @@ export interface OpenApiParameter {
   required: boolean
   type: string
   description?: string
+  /** schema 里的默认值（如 `expires: 300`）；渲染成输入框的初始值。 */
+  default?: string | number
 }
 
 export interface OpenApiResponse {
@@ -80,13 +82,19 @@ export function operationsOf(document: unknown): OpenApiOperation[] {
 
 function parameterOf(raw: unknown): OpenApiParameter {
   const parameter = asObject(raw)
+  const schema = asObject(parameter.schema)
+  const fallback =
+    typeof schema.default === 'string' || typeof schema.default === 'number'
+      ? schema.default
+      : undefined
   return {
     name: typeof parameter.name === 'string' ? parameter.name : '',
     location: typeof parameter.in === 'string' ? parameter.in : '',
     required: parameter.required === true,
-    type: typeName(parameter.schema),
+    type: typeName(schema),
     description:
       typeof parameter.description === 'string' ? parameter.description : undefined,
+    default: fallback,
   }
 }
 
@@ -115,8 +123,34 @@ export function baseUrlOf(document: unknown): string | null {
 
 const PLACEHOLDER_BASE = 'https://<开放面地址>'
 
+/** 参数值的键：`path:component` / `query:expires`。 */
+export function paramKey(parameter: OpenApiParameter): string {
+  return `${parameter.location}:${parameter.name}`
+}
+
 /**
- * curl 示例：路径参数写成 `<id>`，令牌统一写 `${TOKEN}`。
+ * 把调用方填的值拼进路径：
+ *   - path 参数：没填就保留 `<name>` 占位（让人一眼看出要替换）；
+ *   - query 参数：非空才拼，按 `encodeURIComponent` 编码。
+ */
+export function pathWithValues(
+  operation: OpenApiOperation,
+  values: Record<string, string>,
+): string {
+  const path = operation.path.replace(/\{([^}]+)\}/g, (_, name: string) => {
+    const value = values[`path:${name}`]?.trim()
+    return value ? encodeURIComponent(value) : `<${name}>`
+  })
+  const query = operation.parameters
+    .filter((parameter) => parameter.location === 'query')
+    .map((parameter) => [parameter.name, values[paramKey(parameter)]?.trim()] as const)
+    .filter(([, value]) => Boolean(value))
+    .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value!)}`)
+  return query.length ? `${path}?${query.join('&')}` : path
+}
+
+/**
+ * curl 示例：路径参数用调用方填的值（没填就写 `<id>`），令牌统一写 `${TOKEN}`。
  *
  * 令牌永远是占位符——页面不拼明文，也不把登录令牌塞进示例。
  */
@@ -124,8 +158,9 @@ export function curlForOperation(
   operation: OpenApiOperation,
   baseUrl: string | null,
   token = '${TOKEN}',
+  values: Record<string, string> = {},
 ): string {
-  const path = operation.path.replace(/\{([^}]+)\}/g, '<$1>')
+  const path = pathWithValues(operation, values)
   const base = (baseUrl ?? PLACEHOLDER_BASE).replace(/\/$/, '')
   const lines = [`curl -fsS '${base}${path}'`]
   if (operation.requiresToken) {
