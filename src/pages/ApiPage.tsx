@@ -296,9 +296,10 @@ export function ApiPage({ runs, topology }: Props) {
           <div className="card">
             <div className="card__header">
               <div>
-                <h2 className="card__title">接口清单与状态</h2>
+                <h2 className="card__title">管理面接口与状态</h2>
                 <p className="card__subtitle">
-                  状态是 WEB 在浏览器里真实请求的结果；4xx 里「无数据」类响应（如
+                  只列出**管理面**（<code>/api/*</code>，需要 admin 凭据）；开放面是另一个监听上的
+                  另一份契约，见下方卡片。状态是 WEB 在浏览器里真实请求的结果；4xx 里「无数据」类响应（如
                   <code> version_required</code>）按可达处理，<code>401</code> / <code>5xx</code>
                   算失败。
                 </p>
@@ -365,6 +366,52 @@ export function ApiPage({ runs, topology }: Props) {
                         </tr>
                       )
                     })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="block">
+          <div className="card">
+            <div className="card__header">
+              <div>
+                <h2 className="card__title">开放面（站点 / 安装脚本）</h2>
+                <p className="card__subtitle">
+                  {meta?.open?.enabled
+                    ? '独立监听上的另一份契约：令牌同样由 wist-cred 签发，但角色是 download 且必须声明 resources.components；管理接口不会出现在这里。'
+                    : '未配置 [open]：开放面未启用（令牌只来自 wist-cred，启用时必须同时配 [credentials]）。'}
+                </p>
+              </div>
+            </div>
+
+            {!meta?.open?.enabled ? (
+              <p className="loading-line">未启用</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>方法</th>
+                      <th>路径</th>
+                      <th>说明</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {meta.open.endpoints.map((endpoint) => (
+                      <tr key={`${endpoint.method} ${endpoint.path}`}>
+                        <td>
+                          <Badge tone={endpoint.method === 'GET' ? 'blue' : 'amber'}>
+                            {endpoint.method}
+                          </Badge>
+                        </td>
+                        <td>
+                          <code>{endpoint.path}</code>
+                        </td>
+                        <td>{endpoint.summary}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

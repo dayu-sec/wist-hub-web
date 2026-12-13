@@ -298,9 +298,25 @@ export interface ApiEndpointMeta {
   write?: boolean
 }
 
+export interface OpenEndpointMeta {
+  method: string
+  path: string
+  summary: string
+}
+
+/** 开放面是**另一个监听**上的另一份契约；这里只是控制台的展示视图。 */
+export interface OpenSurfaceMeta {
+  enabled: boolean
+  listen?: string | null
+  public_base_url?: string | null
+  required_roles: string[]
+  endpoints: OpenEndpointMeta[]
+}
+
 export interface ApiMeta {
   version: string
   endpoints: ApiEndpointMeta[]
+  open?: OpenSurfaceMeta
 }
 
 /** ctrl 自述的接口清单（WEB 不维护第二份）。 */
