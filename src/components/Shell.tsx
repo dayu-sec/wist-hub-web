@@ -147,7 +147,7 @@ export function Shell({
         <div className="brand">
           <BrandMark />
           <span className="brand-copy">
-            <span className="brand-text">Warp Hub</span>
+            <span className="brand-text">Wist Hub</span>
             <span className="brand-sub">制品分发控制台</span>
           </span>
         </div>
@@ -165,8 +165,8 @@ export function Shell({
         </nav>
 
         <footer className="sidebar-footer">
-          <span className="sidebar-version">warp-hub-web {versionLabel()}</span>
-          <span className="sidebar-note">warp-hub-ctrl {backendVersion(health?.version)}</span>
+          <span className="sidebar-version">wist-hub-web {versionLabel()}</span>
+          <span className="sidebar-note">wist-hub-ctrl {backendVersion(health?.version)}</span>
           <span className="sidebar-note">
             账本 {health?.ledger ?? '—'} · 轮询{' '}
             {health ? (health.poller.enabled ? `${health.poller.interval_secs}s` : '关闭') : '—'}
@@ -177,7 +177,7 @@ export function Shell({
       <div className="body">
         <div className="statusbar">
           <nav className="crumbs" aria-label="面包屑">
-            <span className="crumb-root">Warp Hub</span>
+            <span className="crumb-root">Wist Hub</span>
             <span className="crumb-sep" aria-hidden="true">
               /
             </span>
@@ -197,12 +197,12 @@ export function Shell({
               className={`pill ${connected ? 'pill--live' : 'pill--idle'}`}
               title={
                 connected
-                  ? `数据来自 warp-hub-ctrl：每 30 秒自动拉取；最近同步 ${
+                  ? `数据来自 wist-hub-ctrl：每 30 秒自动拉取；最近同步 ${
                       lastSyncedAt
                         ? new Date(lastSyncedAt).toLocaleTimeString('zh-CN', { hour12: false })
                         : '—'
                     }`
-                  : 'warp-hub-ctrl 不可达：页面上的数据可能为空或过期'
+                  : 'wist-hub-ctrl 不可达：页面上的数据可能为空或过期'
               }
             >
               <span className={syncing ? 'dot dot--syncing' : 'dot'} aria-hidden="true" />

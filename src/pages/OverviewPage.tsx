@@ -98,7 +98,7 @@ export function OverviewPage({ health, runs, topology, onOpenSync }: Props) {
           <div>
             <h1 className="page-title">总览</h1>
             <p className="page-summary">
-              订阅的 GitHub 项目产出的最新制品，由 <code>warp-hub-ctrl</code> 分发到各云端点。
+              订阅的 GitHub 项目产出的最新制品，由 <code>wist-hub-ctrl</code> 分发到各云端点。
               矩阵取<strong>每个组件最近一次分发</strong>；只读，不触发任何同步。
             </p>
           </div>
@@ -150,7 +150,7 @@ export function OverviewPage({ health, runs, topology, onOpenSync }: Props) {
             {components.length === 0 ? (
               <Empty
                 title="还没有任何组件"
-                hint="在 warp-hub-ctrl.toml 的 [[sources]] 里登记组件后，这里会出现它的最新版本与各云端点状态。"
+                hint="在 wist-hub-ctrl.toml 的 [[sources]] 里登记组件后，这里会出现它的最新版本与各云端点状态。"
               />
             ) : targets.length === 0 ? (
               <Empty title="还没有配置目标云" hint="在 [[targets]] 里登记 TCR / ACR 等目标后重新加载。" />

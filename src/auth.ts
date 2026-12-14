@@ -1,4 +1,4 @@
-// 管理面访问令牌（`warp-hub-ctrl` 的 `[server] token`）。
+// 管理面访问令牌（`wist-hub-ctrl` 的 `[server] token`）。
 //
 // 浏览器不持有任何服务端会话：token 只放 `sessionStorage`（关标签页就没），
 // 每个请求以 `Authorization: Bearer` 发给 ctrl。
@@ -8,10 +8,10 @@
 //
 // 后续接 `wist-cred` 时，只需把签发方换掉，这个入口和 401 广播不用改。
 
-const STORAGE_KEY = 'warp.hub.token'
+const STORAGE_KEY = 'wist.hub.token'
 
 /** 任何请求返回 401 时广播一次：App 据此弹出令牌输入框。 */
-export const UNAUTHORIZED_EVENT = 'warp-hub:unauthorized'
+export const UNAUTHORIZED_EVENT = 'wist-hub:unauthorized'
 
 export function getToken(): string {
   try {

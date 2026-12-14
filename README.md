@@ -1,11 +1,11 @@
-# warp-hub-web
+# wist-hub-web
 
-`warp-hub` 套件的**只读控制台**：把一个组件的最新制品在每朵云上的状态、一次同步卡在哪一层，
+`wist-hub` 套件的**只读控制台**：把一个组件的最新制品在每朵云上的状态、一次同步卡在哪一层，
 放在一个页面里。
 
-- 后端：`warp-hub-ctrl` 的管理面（浏览器只跟它说话，不直连任何 registry）
-- 部署：`warp-hub-stack`（香港主机；管理面只绑回环 / VPN，见设计稿 §11.1）
-- 设计：`../warp-hub-ctrl/docs/artifact-and-image-distribution.md`
+- 后端：`wist-hub-ctrl` 的管理面（浏览器只跟它说话，不直连任何 registry）
+- 部署：`wist-hub-stack`（香港主机；管理面只绑回环 / VPN，见设计稿 §11.1）
+- 设计：`../wist-hub-ctrl/docs/artifact-and-image-distribution.md`
 
 ## 页面
 
@@ -22,7 +22,7 @@
 
 ## 鉴权
 
-- 管理面令牌来自 `warp-hub-ctrl` 的 `[server] token`（`Authorization: Bearer …`）。
+- 管理面令牌来自 `wist-hub-ctrl` 的 `[server] token`（`Authorization: Bearer …`）。
 - 令牌只放 `sessionStorage`，关标签页即失效；任何 401 都会清掉并回到令牌入口。
 - 目前没有 `wist-cred` 接入；后续换成 cred 签发的令牌时，入口与 401 广播不用改。
 
@@ -31,7 +31,7 @@
 ```bash
 npm install
 
-# 1) 纯源码：代理到本机 warp-hub-ctrl（默认 127.0.0.1:19300）
+# 1) 纯源码：代理到本机 wist-hub-ctrl（默认 127.0.0.1:19300）
 npm run dev
 
 # 2) 指到站点栈（https + 自签证书时自动放宽校验）
@@ -54,7 +54,7 @@ npm run build        # tsc --noEmit && vite build → dist/
 ```
 
 镜像与 `wist-field-web` 同构：node 构建 → nginx 静态托管；`nginx.conf` 把 `/api` 与 `/healthz`
-反代到 `warp-hub-ctrl:19300`。
+反代到 `wist-hub-ctrl:19300`。
 
 ## 与 ctrl 的契约
 

@@ -93,8 +93,8 @@ jobs:
           build-args: |
             APP_VERSION=${{ github.ref_name }}
           outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,push=true
-          cache-from: type=gha,scope=warp-hub-web-amd64
-          cache-to: type=gha,mode=max,scope=warp-hub-web-amd64
+          cache-from: type=gha,scope=wist-hub-web-amd64
+          cache-to: type=gha,mode=max,scope=wist-hub-web-amd64
 
       - name: Export digest
         run: |
@@ -141,8 +141,8 @@ jobs:
           build-args: |
             APP_VERSION=${{ github.ref_name }}
           outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,push=true
-          cache-from: type=gha,scope=warp-hub-web-arm64
-          cache-to: type=gha,mode=max,scope=warp-hub-web-arm64
+          cache-from: type=gha,scope=wist-hub-web-arm64
+          cache-to: type=gha,mode=max,scope=wist-hub-web-arm64
 
       - name: Export digest
         run: |
@@ -261,8 +261,8 @@ jobs:
           build-args: |
             APP_VERSION=${{ github.ref_name }}
           outputs: type=image,name=dy-sec.tencentcloudcr.com/cloud/${{ github.event.repository.name }},push-by-digest=true,push=true
-          cache-from: type=gha,scope=warp-hub-web-amd64
-          cache-to: type=gha,mode=max,scope=warp-hub-web-amd64
+          cache-from: type=gha,scope=wist-hub-web-amd64
+          cache-to: type=gha,mode=max,scope=wist-hub-web-amd64
 
       - name: Export digest
         run: |
@@ -311,8 +311,8 @@ jobs:
           build-args: |
             APP_VERSION=${{ github.ref_name }}
           outputs: type=image,name=dy-sec.tencentcloudcr.com/cloud/${{ github.event.repository.name }},push-by-digest=true,push=true
-          cache-from: type=gha,scope=warp-hub-web-arm64
-          cache-to: type=gha,mode=max,scope=warp-hub-web-arm64
+          cache-from: type=gha,scope=wist-hub-web-arm64
+          cache-to: type=gha,mode=max,scope=wist-hub-web-arm64
 
       - name: Export digest
         run: |

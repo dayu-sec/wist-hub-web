@@ -51,7 +51,7 @@ export function TokenGate({ onAuthenticated }: Props) {
     <div className="gate">
       <form className="gate__card card" onSubmit={submit}>
         <div>
-          <h1 className="card__title">Warp Hub</h1>
+          <h1 className="card__title">Wist Hub</h1>
           <p className="card__subtitle">
             制品分发控制台是只读的。令牌由 <code>wist-cred</code> 签发（<code>wcr_…</code>，
             需要 <code>admin</code> 角色）；<code>[server] token</code> 只作应急入口。

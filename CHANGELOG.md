@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [0.4.0-alpha] - 2026-12-14
+
+### 变更（套件更名为 wist-hub）
+
+- 包名、镜像、页面标题与品牌文案统一由 Warp Hub / `warp-hub-web` 改为 Wist Hub /
+  `wist-hub-web`。
+- 浏览器侧的本地存储键与事件名改为 `wist.hub.token` / `wist-hub:unauthorized` /
+  `wistHubWeb.theme`。
+- GitHub 仓库地址改为 `https://github.com/dayu-sec/wist-hub-web`。
+
 ## [0.3.0-alpha] - 2026-12-14
 
 ### 变更（接口清单按 target 展示下载地址）
@@ -95,9 +105,9 @@
 - 页面：**总览**（组件 × 云矩阵，取每个组件最近一次分发）、**同步记录**（最近 50 条，按组件 / 状态筛选）、
   **同步详情**（逐目标层 / 字节进度、digest 判等、错误、逐层 attempts；进行中的 run 每 5 秒刷新）、
   **目标与源**（`[[targets]]` / `[[sources]]`；不回声凭据）。
-- 数据只来自 `warp-hub-ctrl` 管理面：`GET /healthz`、`GET /api/syncs`、`GET /api/syncs/{id}`、`GET /api/targets`。
+- 数据只来自 `wist-hub-ctrl` 管理面：`GET /healthz`、`GET /api/syncs`、`GET /api/syncs/{id}`、`GET /api/targets`。
 - 鉴权：`[server] token`，只存 `sessionStorage`；任何 401 清令牌并回到令牌入口。
   后续换 `wist-cred` 时入口与 401 广播不变。
 - 与 `wist-field-web` 同一套设计令牌 / 字体 / 外壳（左侧导航 + 顶部状态条 + 深浅主题）。
-- 构建与部署：Vite 静态产物 + nginx；`/api` 与 `/healthz` 反代到 `warp-hub-ctrl:19300`。
+- 构建与部署：Vite 静态产物 + nginx；`/api` 与 `/healthz` 反代到 `wist-hub-ctrl:19300`。
 - 纯函数单测（`npm test`，Node 自带 test runner）：字节单位、digest 截断、进度百分比、状态色。

@@ -100,7 +100,7 @@ export function TargetsPage({ topology, onChanged, onOpenSource }: Props) {
             </div>
 
             {!topology || topology.targets.length === 0 ? (
-              <Empty title="还没有配置目标" hint="在 warp-hub-ctrl.toml 的 [[targets]] 里登记。" />
+              <Empty title="还没有配置目标" hint="在 wist-hub-ctrl.toml 的 [[targets]] 里登记。" />
             ) : (
               <div className="table-wrap">
                 <table className="table">
@@ -251,7 +251,7 @@ export function TargetsPage({ topology, onChanged, onOpenSource }: Props) {
             ) : null}
 
             {!topology || topology.sources.length === 0 ? (
-              <Empty title="还没有订阅任何源" hint="在 warp-hub-ctrl.toml 的 [[sources]] 里登记。" />
+              <Empty title="还没有订阅任何源" hint="在 wist-hub-ctrl.toml 的 [[sources]] 里登记。" />
             ) : (
               <div className="table-wrap">
                 <table className="table table--clickable">

@@ -1,10 +1,10 @@
 import { defineConfig, type ProxyOptions } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// 开发态把管理面代理到 `warp-hub-ctrl`；容器里由 nginx 做同样的反代（见 nginx.conf）。
+// 开发态把管理面代理到 `wist-hub-ctrl`；容器里由 nginx 做同样的反代（见 nginx.conf）。
 //
 // 两种用法：
-//   1. 源码：`VITE_CONSOLE_API_TARGET` 指本机 `warp-hub-ctrl`（默认 127.0.0.1:19300）；
+//   1. 源码：`VITE_CONSOLE_API_TARGET` 指本机 `wist-hub-ctrl`（默认 127.0.0.1:19300）；
 //   2. 令牌：`VITE_CONSOLE_DEV_TOKEN` 只在页面**没带** `Authorization` 时补，
 //      所以令牌输入框 / 401 这些路径在 dev 里仍然是真的。
 const apiTarget = process.env.VITE_CONSOLE_API_TARGET ?? 'http://127.0.0.1:19300'

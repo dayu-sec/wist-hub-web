@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react'
  */
 export type AppTheme = 'light' | 'dark'
 
-const STORAGE_KEY = 'warpHubWeb.theme'
+const STORAGE_KEY = 'wistHubWeb.theme'
 const LIGHT_QUERY = '(prefers-color-scheme: light)'
 
 let current: AppTheme = 'dark'
