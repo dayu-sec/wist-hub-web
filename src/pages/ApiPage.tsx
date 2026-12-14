@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ApiError,
   getApiStatus,
@@ -7,6 +7,7 @@ import {
   type SelfCheckResponse,
 } from '../api'
 import { Badge, Empty } from '../components/ui'
+import { highlightCurl, highlightJson } from '../highlight'
 import {
   baseUrlOf,
   curlForOperation,
@@ -16,6 +17,17 @@ import {
 } from '../openapi'
 
 const PLACEHOLDER_BASE = 'https://<开放面地址>'
+
+/** 在路径与摘要的自然断点（斜杠 / 查询符 / 箭头）处加 wbr，避免把单词硬拆成两行。 */
+function breakable(text: string) {
+  const parts = text.split(/(?<=[\/?&=→])/)
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {part}
+      {index < parts.length - 1 ? <wbr /> : null}
+    </Fragment>
+  ))
+}
 
 /**
  * 接口清单（对齐 `doc/api-display` 的呈现）：
@@ -33,6 +45,7 @@ export function ApiPage() {
   const [checking, setChecking] = useState(false)
   const [check, setCheck] = useState<SelfCheckResponse | null>(null)
   const [checkError, setCheckError] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   const load = useCallback(async () => {
     try {
@@ -61,6 +74,7 @@ export function ApiPage() {
   async function runCheck() {
     setChecking(true)
     setCheckError(null)
+    setExpanded({})
     try {
       setCheck(await runSelfCheck(token.trim() || undefined))
     } catch (err) {
@@ -98,7 +112,11 @@ export function ApiPage() {
         <section className="block">
           <div className="api-head">
             <span className="api-head__label">调用基地址（curl 示例用）</span>
-            <input className="input" value={baseUrl ?? PLACEHOLDER_BASE} readOnly />
+            <input
+              className="input input--readonly"
+              value={baseUrl ?? PLACEHOLDER_BASE}
+              readOnly
+            />
 
             <span className="api-head__label">
               API token{' '}
@@ -128,13 +146,6 @@ export function ApiPage() {
             </div>
           </div>
 
-          <p className="note">
-            <strong>调用鉴权：</strong>
-            <code>/open/v1/**</code> 全部需要 <code>Authorization: Bearer wcr_…</code>
-            （由 wist-cred 签发），角色 <code>{role}</code>；凭据里的{' '}
-            <code>resources.components</code> 决定能拿哪些组件（不写 = 403）。 上面那个 token
-            只活在本页内存（不写 localStorage、不进 URL、不打日志），刷新即清 ——「执行自检」把它交给 ctrl，由 ctrl 在本机回环调用开放面。
-          </p>
 
           {brokenProbes && brokenProbes.length > 0 ? (
             <p className="inline-error">
@@ -171,45 +182,72 @@ export function ApiPage() {
 
           {check?.enabled ? (
             <div className="table-wrap">
-              <table className="data-table">
+              <table className="table self-check-table">
                 <thead>
                   <tr>
                     <th>检查</th>
                     <th>方法 / 路径</th>
-                    <th>期望</th>
-                    <th>实际</th>
-                    <th>耗时</th>
+                    <th className="cell-nowrap">期望</th>
+                    <th className="cell-nowrap">实际</th>
+                    <th className="cell-nowrap">耗时</th>
                     <th>返回体</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {check.results.map((result) => (
-                    <tr key={result.id}>
-                      <td className="cell-nowrap">{result.label}</td>
-                      <td className="cell-mono cell-nowrap">
-                        {result.method} {result.path}
-                      </td>
-                      <td className="cell-nowrap">{result.expect}</td>
-                      <td className="cell-nowrap">
-                        <Badge
-                          tone={result.ok === null ? 'gray' : result.ok ? 'green' : 'red'}
+                  {check.results.flatMap((result) => {
+                    const open = expanded[result.id] ?? false
+                    const rows = [
+                      <tr key={result.id}>
+                        <td className="cell-nowrap">{result.label}</td>
+                        <td
+                          className="cell-mono self-check-path"
+                          title={`${result.method} ${result.path}`}
                         >
-                          {result.http_status ?? '—'}
-                        </Badge>
-                      </td>
-                      <td className="cell-nowrap">{result.latency_ms} ms</td>
-                      <td>
-                        <details className="details">
-                          <summary className="details__summary">{result.detail}</summary>
-                          <div className="details__body">
+                          <span className="self-check-clamp">
+                            {result.method} {breakable(result.path)}
+                          </span>
+                        </td>
+                        <td className="cell-nowrap">{result.expect}</td>
+                        <td className="cell-nowrap">
+                          <Badge
+                            tone={result.ok === null ? 'gray' : result.ok ? 'green' : 'red'}
+                          >
+                            {result.http_status ?? '—'}
+                          </Badge>
+                        </td>
+                        <td className="cell-nowrap">{result.latency_ms} ms</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="link-button"
+                            title={result.detail}
+                            onClick={() =>
+                              setExpanded((current) => ({
+                                ...current,
+                                [result.id]: !open,
+                              }))
+                            }
+                          >
+                            <span className="self-check-clamp">
+                              {open ? '▾' : '▸'} {breakable(result.detail)}
+                            </span>
+                          </button>
+                        </td>
+                      </tr>,
+                    ]
+                    if (open) {
+                      rows.push(
+                        <tr key={`${result.id}-detail`} className="self-check-detail">
+                          <td colSpan={6}>
                             <pre className="codeblock__code codeblock__code--wrap">
-                              {JSON.stringify(result.body ?? null, null, 2)}
+                              {highlightJson(JSON.stringify(result.body ?? null, null, 2))}
                             </pre>
-                          </div>
-                        </details>
-                      </td>
-                    </tr>
-                  ))}
+                          </td>
+                        </tr>,
+                      )
+                    }
+                    return rows
+                  })}
                 </tbody>
               </table>
             </div>
@@ -270,6 +308,9 @@ function OperationCard({
     (left, right) =>
       Number(right.location === 'path') - Number(left.location === 'path'),
   )
+  const enumParameters = operation.parameters.filter(
+    (parameter) => parameter.enumValues?.length,
+  )
 
   return (
     <article className="card">
@@ -287,6 +328,19 @@ function OperationCard({
         </span>
       </div>
 
+      {enumParameters.length ? (
+        <div className="api-enum-hint">
+          {enumParameters.map((parameter) => (
+            <span key={paramKey(parameter)}>
+              可选 {parameter.name}：
+              {parameter.enumValues?.map((value) => (
+                <code key={value}>{value}</code>
+              ))}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       <details className="details">
         <summary className="details__summary">调用示例</summary>
         <div className="details__body">
@@ -301,63 +355,83 @@ function OperationCard({
                       {parameter.required ? ' · 必填' : ''}）
                     </span>
                   </span>
-                  <input
-                    className="input"
-                    value={values[paramKey(parameter)] ?? ''}
-                    onChange={(event) =>
-                      setValues((current) => ({
-                        ...current,
-                        [paramKey(parameter)]: event.target.value,
-                      }))
-                    }
-                    placeholder={parameter.required ? '必填' : '可选'}
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
+                  {parameter.enumValues?.length ? (
+                    <select
+                      className="select"
+                      value={values[paramKey(parameter)] ?? ''}
+                      onChange={(event) =>
+                        setValues((current) => ({
+                          ...current,
+                          [paramKey(parameter)]: event.target.value,
+                        }))
+                      }
+                    >
+                      {parameter.required ? null : <option value="">（不指定）</option>}
+                      {parameter.enumValues.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className="input"
+                      value={values[paramKey(parameter)] ?? ''}
+                      onChange={(event) =>
+                        setValues((current) => ({
+                          ...current,
+                          [paramKey(parameter)]: event.target.value,
+                        }))
+                      }
+                      placeholder={parameter.required ? '必填' : '可选'}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  )}
                 </label>
               ))}
             </div>
           ) : null}
 
           <pre className="codeblock__code codeblock__code--wrap">
-            {curlForOperation(operation, baseUrl, '${TOKEN}', values)}
+            {highlightCurl(curlForOperation(operation, baseUrl, '${TOKEN}', values))}
           </pre>
-
-          {operation.parameters.length ? (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>参数</th>
-                    <th>位置</th>
-                    <th>类型</th>
-                    <th>必填</th>
-                    <th>说明</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {operation.parameters.map((parameter) => (
-                    <tr key={`${parameter.location}:${parameter.name}`}>
-                      <td className="cell-mono">{parameter.name}</td>
-                      <td className="cell-nowrap">{parameter.location}</td>
-                      <td className="cell-mono">{parameter.type}</td>
-                      <td className="cell-nowrap">{parameter.required ? '是' : '否'}</td>
-                      <td>{parameter.description ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-
-          <p className="note">
-            <strong>响应：</strong>
-            {operation.responses
-              .map((response) => `${response.status} ${response.description}`)
-              .join(' · ')}
-          </p>
         </div>
       </details>
+
+      {operation.parameters.length ? (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>参数</th>
+                <th>位置</th>
+                <th>类型</th>
+                <th>必填</th>
+                <th>说明</th>
+              </tr>
+            </thead>
+            <tbody>
+              {operation.parameters.map((parameter) => (
+                <tr key={`${parameter.location}:${parameter.name}`}>
+                  <td className="cell-mono">{parameter.name}</td>
+                  <td className="cell-nowrap">{parameter.location}</td>
+                  <td className="cell-mono">{parameter.type}</td>
+                  <td className="cell-nowrap">{parameter.required ? '是' : '否'}</td>
+                  <td>{parameter.description ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
+      <p className="note">
+        <strong>响应：</strong>
+        {operation.responses
+          .map((response) => `${response.status} ${response.description}`)
+          .join(' · ')}
+      </p>
     </article>
   )
 }

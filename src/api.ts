@@ -265,13 +265,12 @@ export interface ComponentDownloads {
 export function getComponentDownloads(
   component: string,
   version?: string,
-  expires = 300,
 ): Promise<ComponentDownloads> {
   const params = new URLSearchParams()
   if (version) params.set('version', version)
-  params.set('expires', String(expires))
+  const query = params.toString()
   return request<ComponentDownloads>(
-    `/api/components/${encodeURIComponent(component)}/downloads?${params.toString()}`,
+    `/api/components/${encodeURIComponent(component)}/downloads${query ? `?${query}` : ''}`,
   )
 }
 

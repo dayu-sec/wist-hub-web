@@ -152,7 +152,7 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
 
         {source ? (
           <section className="block">
-            <div className="grid grid--2">
+            <div className="grid grid--stretch">
               <div className="card">
                 <div className="card__header">
                   <div>
@@ -324,7 +324,7 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
         ) : null}
 
         <section className="block">
-          <div className="grid">
+          <div className="grid grid--stretch">
             <div className="card">
               <div className="card__header">
                 <div>

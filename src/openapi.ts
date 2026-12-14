@@ -13,8 +13,10 @@ export interface OpenApiParameter {
   required: boolean
   type: string
   description?: string
-  /** schema 里的默认值（如 `expires: 300`）；渲染成输入框的初始值。 */
+  /** schema 里的默认值；渲染成输入框的初始值。 */
   default?: string | number
+  /** schema.enum：有限取值，渲染成下拉框而不是自由输入。 */
+  enumValues?: string[]
 }
 
 export interface OpenApiResponse {
@@ -87,6 +89,9 @@ function parameterOf(raw: unknown): OpenApiParameter {
     typeof schema.default === 'string' || typeof schema.default === 'number'
       ? schema.default
       : undefined
+  const enumValues = Array.isArray(schema.enum)
+    ? schema.enum.filter((value): value is string => typeof value === 'string')
+    : undefined
   return {
     name: typeof parameter.name === 'string' ? parameter.name : '',
     location: typeof parameter.in === 'string' ? parameter.in : '',
@@ -95,6 +100,7 @@ function parameterOf(raw: unknown): OpenApiParameter {
     description:
       typeof parameter.description === 'string' ? parameter.description : undefined,
     default: fallback,
+    enumValues: enumValues?.length ? enumValues : undefined,
   }
 }
 
@@ -123,7 +129,7 @@ export function baseUrlOf(document: unknown): string | null {
 
 const PLACEHOLDER_BASE = 'https://<开放面地址>'
 
-/** 参数值的键：`path:component` / `query:expires`。 */
+/** 参数值的键：`path:component` / `query:target`。 */
 export function paramKey(parameter: OpenApiParameter): string {
   return `${parameter.location}:${parameter.name}`
 }
