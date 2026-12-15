@@ -42,6 +42,7 @@ export function TargetsPage({ topology, onChanged, onOpenSource }: Props) {
   // `#/targets?add=1` 直接展开表单（可分享 / 收藏成「添加源」入口）。
   const [open, setOpen] = useState(() => window.location.hash.includes('add=1'))
   const [repo, setRepo] = useState('')
+  const [withImages, setWithImages] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [added, setAdded] = useState<AddedSource | null>(null)
@@ -59,10 +60,11 @@ export function TargetsPage({ topology, onChanged, onOpenSource }: Props) {
     setSaving(true)
     setError(null)
     try {
-      const result = await addSource({ repo: value })
+      const result = await addSource({ repo: value, images: withImages })
       setAdded(result.source)
       setNotes(result.notes)
       setRepo('')
+      setWithImages(true)
       setOpen(false)
       onChanged?.()
     } catch (err) {
@@ -221,7 +223,7 @@ export function TargetsPage({ topology, onChanged, onOpenSource }: Props) {
                       组件 <code>{derived.component}</code>
                     </span>
                     <span>
-                      镜像 <code>{derived.image}</code>
+                      镜像 {withImages ? <code>{derived.image}</code> : <code>无镜像</code>}
                     </span>
                     <span>
                       Release 包 <code>自动</code>
@@ -233,6 +235,14 @@ export function TargetsPage({ topology, onChanged, onOpenSource }: Props) {
                     <code>git@github.com:owner/repo.git</code>。
                   </p>
                 )}
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={withImages}
+                    onChange={(event) => setWithImages(event.target.checked)}
+                  />
+                  <span>包含容器镜像（取消勾选 = 仅 Release 包）</span>
+                </label>
                 <p className="form-hint">
                   Release 包在 ctrl 配了 <code>[github] token</code> 与 target 下的
                   <code>[targets.storage]</code> 时自动开启，否则只同步镜像。私有源凭据请在
@@ -282,12 +292,18 @@ export function TargetsPage({ topology, onChanged, onOpenSource }: Props) {
                             {source.registry}/{source.repository}
                           </span>
                         </td>
-                        <td className="cell-mono">{source.image}</td>
+                        <td className="cell-mono">
+                          {source.images ? (
+                            source.image
+                          ) : (
+                            <span className="muted">无镜像</span>
+                          )}
+                        </td>
                         <td>
                           {source.releases ? (
-                            <Badge tone="green">同步</Badge>
+                            <Badge tone="green">自动同步</Badge>
                           ) : (
-                            <Badge tone="gray">未开启</Badge>
+                            <Badge tone="gray">仅手动</Badge>
                           )}
                         </td>
                         <td>

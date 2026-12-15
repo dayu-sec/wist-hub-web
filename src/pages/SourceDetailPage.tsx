@@ -4,6 +4,9 @@ import {
   getComponentDownloads,
   getSourceArtifacts,
   getSync,
+  syncPackages,
+  triggerSync,
+  updateSource,
   type ComponentDownloads,
   type RunSummary,
   type SourceArtifacts,
@@ -18,6 +21,12 @@ import {
   shortDigest,
 } from '../format'
 import { Badge, Empty, StateBadge } from '../components/ui'
+import {
+  buildDownloadGroups,
+  nextEditComponent,
+  repoLeaf,
+  SOURCE_TAB_KEY,
+} from '../source'
 
 interface Props {
   component: string
@@ -25,12 +34,23 @@ interface Props {
   runs: RunSummary[]
   onOpenSync: (id: number) => void
   onBack: () => void
+  onRenamed?: (component: string) => void
+  onChanged?: () => void
 }
 
-export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack }: Props) {
+export function SourceDetailPage({
+  component,
+  topology,
+  runs,
+  onOpenSync,
+  onBack,
+  onRenamed,
+  onChanged,
+}: Props) {
   const source = topology?.sources.find((item) => item.component === component) ?? null
   const componentRuns = runs.filter((run) => run.component === component)
   const latest = componentRuns[0] ?? null
+  const latestIsPackage = latest?.source_ref?.startsWith('github:') ?? false
 
   const [detail, setDetail] = useState<SyncDetail | null>(null)
   const [detailError, setDetailError] = useState<string | null>(null)
@@ -42,6 +62,25 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
   const [downloads, setDownloads] = useState<ComponentDownloads | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [downloadsLoading, setDownloadsLoading] = useState(false)
+  const [downloadsAttempted, setDownloadsAttempted] = useState(false)
+  const [activeDownloadTarget, setActiveDownloadTarget] = useState<string | null>(null)
+  const [syncAction, setSyncAction] = useState<'image' | 'package' | null>(null)
+  const [syncMessage, setSyncMessage] = useState<{
+    scope: 'image' | 'package'
+    tone: 'ok' | 'error'
+    text: string
+  } | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [editComponent, setEditComponent] = useState('')
+  const [editRepository, setEditRepository] = useState('')
+  const [editRegistry, setEditRegistry] = useState('')
+  const [editImages, setEditImages] = useState(true)
+  const [editReleases, setEditReleases] = useState(false)
+  const [editUsername, setEditUsername] = useState('')
+  const [editPassword, setEditPassword] = useState('')
+  const [editStorage, setEditStorage] = useState('')
+  const [editSaving, setEditSaving] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
 
   const loadArtifacts = useCallback(async () => {
     setArtifactsLoading(true)
@@ -57,12 +96,8 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
     }
   }, [component])
 
-  useEffect(() => {
-    if (!source) return
-    void loadArtifacts()
-  }, [source?.component, loadArtifacts])
-
   const loadDownloads = useCallback(async () => {
+    setDownloadsAttempted(true)
     setDownloadsLoading(true)
     try {
       const value = await getComponentDownloads(component)
@@ -84,9 +119,141 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
   }, [component])
 
   useEffect(() => {
-    if (!source) return
+    // 切换组件时清空上一条详情的探测结果；下载地址直接加载已有版本（不探测外部仓库）。
+    setArtifacts(null)
+    setArtifactsError(null)
+    setArtifactsLoading(false)
+    setDownloads(null)
+    setDownloadError(null)
+    setDownloadsAttempted(false)
+    setActiveDownloadTarget(null)
+    setSyncMessage(null)
+    setEditing(false)
+    setEditError(null)
     void loadDownloads()
-  }, [source?.component, latest?.id, loadDownloads])
+  }, [component, loadDownloads])
+
+  const latestImageTag = artifacts?.image.tags[0] ?? null
+  const latestReleaseTag = artifacts?.releases[0]?.tag_name ?? null
+
+  function startEdit() {
+    if (!source) return
+    // 组件名约定取仓库最后一段；历史数据不一致时默认按仓库名修正（可手动改回）。
+    setEditComponent(repoLeaf(source.repository) ?? source.component)
+    setEditRepository(source.repository)
+    setEditRegistry(source.registry)
+    setEditImages(source.images)
+    setEditReleases(source.releases)
+    setEditUsername('')
+    setEditPassword('')
+    setEditStorage(source.storage?.join(', ') ?? '')
+    setEditError(null)
+    setEditing(true)
+  }
+
+  function handleEditRepositoryChange(value: string) {
+    const next = nextEditComponent(
+      editComponent,
+      editRepository,
+      value,
+      source?.component,
+    )
+    setEditRepository(value)
+    if (next) setEditComponent(next)
+  }
+
+  async function handleSaveSource(event: React.FormEvent) {
+    event.preventDefault()
+    if (editSaving) return
+    setEditSaving(true)
+    setEditError(null)
+    try {
+      const result = await updateSource(component, {
+        component: editComponent.trim(),
+        repository: editRepository.trim(),
+        registry: editRegistry.trim(),
+        images: editImages,
+        releases: editReleases,
+        username: editUsername.trim(),
+        password: editPassword.trim(),
+        storage: editStorage
+          .split(',')
+          .map((name) => name.trim())
+          .filter(Boolean),
+      })
+      setEditing(false)
+      setEditUsername('')
+      setEditPassword('')
+      if (result.source.component !== component) {
+        onRenamed?.(result.source.component)
+      } else {
+        await loadDownloads()
+        onChanged?.()
+      }
+    } catch (err) {
+      setEditError(
+        err instanceof ApiError ? `${err.message}（${err.code}）` : String(err),
+      )
+    } finally {
+      setEditSaving(false)
+    }
+  }
+
+  async function handleSyncImage() {
+    if (!latestImageTag || syncAction) return
+    setSyncAction('image')
+    setSyncMessage(null)
+    try {
+      const report = await triggerSync({ component, tag: latestImageTag })
+      const failed = report.targets.filter((target) => target.state === 'failed').length
+      const detail = report.targets
+        .map(
+          (target) =>
+            `${target.target}: ${target.state}${target.note ? `（${target.note}）` : ''}`,
+        )
+        .join('，')
+      const runRef = report.run_id ? ` · run #${report.run_id}` : ''
+      setSyncMessage({
+        scope: 'image',
+        tone: failed > 0 ? 'error' : 'ok',
+        text: `镜像 ${latestImageTag} 同步完成${detail ? `（${detail}）` : ''}${runRef}`,
+      })
+      await loadDownloads()
+      onChanged?.()
+    } catch (err) {
+      setSyncMessage({
+        scope: 'image',
+        tone: 'error',
+        text: err instanceof ApiError ? `镜像同步失败：${err.message}（${err.code}）` : `镜像同步失败：${String(err)}`,
+      })
+    } finally {
+      setSyncAction(null)
+    }
+  }
+
+  async function handleSyncPackages() {
+    if (!latestReleaseTag || syncAction) return
+    setSyncAction('package')
+    setSyncMessage(null)
+    try {
+      const report = await syncPackages(component, latestReleaseTag)
+      setSyncMessage({
+        scope: 'package',
+        tone: report.failed > 0 ? 'error' : 'ok',
+        text: `Release ${latestReleaseTag} 同步完成：上传 ${report.uploaded}、跳过 ${report.skipped}、失败 ${report.failed}`,
+      })
+      await loadDownloads()
+      onChanged?.()
+    } catch (err) {
+      setSyncMessage({
+        scope: 'package',
+        tone: 'error',
+        text: err instanceof ApiError ? `Release 同步失败：${err.message}（${err.code}）` : `Release 同步失败：${String(err)}`,
+      })
+    } finally {
+      setSyncAction(null)
+    }
+  }
 
   useEffect(() => {
     if (!latest) {
@@ -113,6 +280,17 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
     }
   }, [latest?.id])
 
+  const downloadGroups = downloads
+    ? buildDownloadGroups(
+        downloads,
+        topology?.targets.map((target) => target.name) ?? [],
+      )
+    : []
+  const activeDownloadGroup =
+    downloadGroups.find((group) => group.key === activeDownloadTarget) ??
+    downloadGroups[0] ??
+    null
+
   return (
     <div className="page-shell">
       <header className="page-header">
@@ -121,10 +299,15 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
             <h1 className="page-title">{component}</h1>
             <p className="page-summary">
               {source ? (
-                <>
-                  镜像 <code>{source.image}</code> · registry <code>{source.registry}</code> ·
-                  repository <code>{source.repository}</code>
-                </>
+                source.images ? (
+                  <>
+                    镜像 <code>{source.image}</code> · 仓库 <code>{source.repository}</code>
+                  </>
+                ) : (
+                  <>
+                    无镜像 · 仅 Release 包 · 仓库 <code>{source.repository}</code>
+                  </>
+                )
               ) : (
                 '正在读取源配置…'
               )}
@@ -152,60 +335,178 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
 
         {source ? (
           <section className="block">
-            <div className="grid grid--stretch">
+            <div className="grid">
               <div className="card">
                 <div className="card__header">
                   <div>
                     <h2 className="card__title">源配置</h2>
                     <p className="card__subtitle">
-                      运行期新增的源在 <code>&lt;配置名&gt;.d/</code> 覆盖层里。
+                      可通过「编辑」修改；变更写入 <code>&lt;配置名&gt;.d/</code> 覆盖层。
                     </p>
                   </div>
+                  {!editing ? (
+                    <div className="card__aside">
+                      <button
+                        type="button"
+                        className="button button--sm button--ghost"
+                        onClick={startEdit}
+                      >
+                        编辑
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
-                <dl className="kv">
-                  <div className="kv__row">
-                    <dt>组件</dt>
-                    <dd>{source.component}</dd>
-                  </div>
-                  <div className="kv__row">
-                    <dt>镜像</dt>
-                    <dd className="cell-mono">{source.image}</dd>
-                  </div>
-                  <div className="kv__row">
-                    <dt>registry / repository</dt>
-                    <dd className="cell-mono">
-                      {source.registry} / {source.repository}
-                    </dd>
-                  </div>
-                  <div className="kv__row">
-                    <dt>Release 包</dt>
-                    <dd>
-                      {source.releases ? (
-                        <Badge tone="green">同步</Badge>
-                      ) : (
-                        <Badge tone="gray">未开启</Badge>
-                      )}
-                    </dd>
-                  </div>
-                  <div className="kv__row">
-                    <dt>存储</dt>
-                    <dd className="cell-mono">
-                      {source.storage && source.storage.length > 0
-                        ? source.storage.join(', ')
-                        : '全部 target 存储'}
-                    </dd>
-                  </div>
-                  <div className="kv__row">
-                    <dt>镜像凭据</dt>
-                    <dd>
-                      {source.has_credentials ? (
-                        <Badge tone="green">已配置</Badge>
-                      ) : (
-                        <Badge tone="gray">未配置</Badge>
-                      )}
-                    </dd>
-                  </div>
-                </dl>
+                {editing ? (
+                  <form className="source-form" onSubmit={(event) => void handleSaveSource(event)}>
+                    <label className="form-field">
+                      <span>组件名（默认取仓库名最后一段，可手动修改）</span>
+                      <input
+                        className="input"
+                        value={editComponent}
+                        onChange={(event) => setEditComponent(event.target.value)}
+                        spellCheck={false}
+                        required
+                      />
+                    </label>
+                    <label className="form-field">
+                      <span>GitHub 仓库（owner/repo）</span>
+                      <input
+                        className="input"
+                        value={editRepository}
+                        onChange={(event) => handleEditRepositoryChange(event.target.value)}
+                        spellCheck={false}
+                        required
+                      />
+                    </label>
+                    <label className="form-field">
+                      <span>镜像 registry</span>
+                      <input
+                        className="input"
+                        value={editRegistry}
+                        onChange={(event) => setEditRegistry(event.target.value)}
+                        placeholder="ghcr.io"
+                        disabled={!editImages}
+                        spellCheck={false}
+                      />
+                    </label>
+                    <div className="check-list">
+                      <label className="check-row">
+                        <input
+                          type="checkbox"
+                          checked={editImages}
+                          onChange={(event) => setEditImages(event.target.checked)}
+                        />
+                        <span>包含容器镜像（取消勾选 = 仅 Release 包）</span>
+                      </label>
+                      <label className="check-row">
+                        <input
+                          type="checkbox"
+                          checked={editReleases}
+                          onChange={(event) => setEditReleases(event.target.checked)}
+                        />
+                        <span>自动同步 Release 包</span>
+                      </label>
+                    </div>
+                    <label className="form-field">
+                      <span>镜像用户名（留空 = 保持不变）</span>
+                      <input
+                        className="input"
+                        value={editUsername}
+                        onChange={(event) => setEditUsername(event.target.value)}
+                        autoComplete="off"
+                      />
+                    </label>
+                    <label className="form-field">
+                      <span>镜像密码（留空 = 保持不变）</span>
+                      <input
+                        className="input"
+                        type="password"
+                        value={editPassword}
+                        onChange={(event) => setEditPassword(event.target.value)}
+                        autoComplete="new-password"
+                      />
+                    </label>
+                    <label className="form-field">
+                      <span>存储（逗号分隔；留空 = 全部 target 存储）</span>
+                      <input
+                        className="input"
+                        value={editStorage}
+                        onChange={(event) => setEditStorage(event.target.value)}
+                        placeholder="txc-cn"
+                        spellCheck={false}
+                      />
+                    </label>
+                    {editError ? <p className="inline-error">{editError}</p> : null}
+                    <div className="form-actions">
+                      <button
+                        type="submit"
+                        className="button button--primary button--sm"
+                        disabled={editSaving}
+                      >
+                        {editSaving ? '保存中…' : '保存'}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--ghost button--sm"
+                        onClick={() => setEditing(false)}
+                        disabled={editSaving}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <dl className="kv">
+                    <div className="kv__row">
+                      <dt>组件</dt>
+                      <dd>{source.component}</dd>
+                    </div>
+                    <div className="kv__row">
+                      <dt>仓库</dt>
+                      <dd className="cell-mono">{source.repository}</dd>
+                    </div>
+                    <div className="kv__row">
+                      <dt>镜像</dt>
+                      <dd>
+                        {source.images ? (
+                          <span className="cell-mono">{source.image}</span>
+                        ) : (
+                          <Badge tone="gray">无镜像 · 仅 Release 包</Badge>
+                        )}
+                      </dd>
+                    </div>
+                    {source.images ? (
+                      <div className="kv__row">
+                        <dt>镜像凭据</dt>
+                        <dd>
+                          {source.has_credentials ? (
+                            <Badge tone="green">已配置</Badge>
+                          ) : (
+                            <Badge tone="gray">未配置</Badge>
+                          )}
+                        </dd>
+                      </div>
+                    ) : null}
+                    <div className="kv__row">
+                      <dt>Release 包</dt>
+                      <dd>
+                        {source.releases ? (
+                          <Badge tone="green">自动同步</Badge>
+                        ) : (
+                          <Badge tone="gray">仅手动</Badge>
+                        )}
+                      </dd>
+                    </div>
+                    <div className="kv__row">
+                      <dt>存储</dt>
+                      <dd className="cell-mono">
+                        {source.storage && source.storage.length > 0
+                          ? source.storage.join(', ')
+                          : '全部 target 存储'}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
               </div>
 
               <div className="card">
@@ -214,7 +515,7 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
                     <h2 className="card__title">最近一次分发</h2>
                     <p className="card__subtitle">
                       {latest
-                        ? `run #${latest.id} · ${formatDateTime(latest.started_at)}`
+                        ? `${latestIsPackage ? 'Release 包同步' : '镜像分发'} · run #${latest.id} · ${formatDateTime(latest.started_at)}`
                         : '账本里还没有这个组件的分发记录。'}
                     </p>
                   </div>
@@ -233,7 +534,7 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
                         <dd className="cell-mono">{latest.version}</dd>
                       </div>
                       <div className="kv__row">
-                        <dt>源 digest</dt>
+                        <dt>{latestIsPackage ? 'Release 摘要' : '源 digest'}</dt>
                         <dd className="cell-mono" title={latest.source_digest}>
                           {shortDigest(latest.source_digest)}
                         </dd>
@@ -252,8 +553,8 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
                               <th>目标</th>
                               <th>状态</th>
                               <th>digest</th>
-                              <th>层</th>
-                              <th>字节</th>
+                              <th>{latestIsPackage ? '资产' : '层'}</th>
+                              <th>大小</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -281,14 +582,22 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
                                       {target.blobs_done}/{target.blobs_total}
                                     </span>
                                   </td>
-                                  <td>
-                                    <span className="cell-mono">
-                                      {formatBytes(target.bytes_done)} /{' '}
-                                      {formatBytes(target.bytes_total)}
-                                    </span>
-                                    <span className="cell-sub">
-                                      {percent(target.bytes_done, target.bytes_total)}%
-                                    </span>
+                                  <td className="cell-nowrap">
+                                    {target.bytes_done >= target.bytes_total ? (
+                                      <span className="cell-mono">
+                                        {formatBytes(target.bytes_total)}
+                                      </span>
+                                    ) : (
+                                      <>
+                                        <span className="cell-mono">
+                                          {formatBytes(target.bytes_done)} /{' '}
+                                          {formatBytes(target.bytes_total)}
+                                        </span>
+                                        <span className="cell-sub">
+                                          {percent(target.bytes_done, target.bytes_total)}%
+                                        </span>
+                                      </>
+                                    )}
                                   </td>
                                 </tr>
                               )
@@ -315,7 +624,7 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
                 ) : (
                   <Empty
                     title="还没有分发记录"
-                    hint="ctrl 轮询发现新 tag，或手工执行 sync 后，这里会出现版本与目标进度。"
+                    hint="ctrl 轮询发现新版本，或点击「手动同步」后，这里会出现版本与分发进度。"
                   />
                 )}
               </div>
@@ -324,50 +633,78 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
         ) : null}
 
         <section className="block">
-          <div className="grid grid--stretch">
-            <div className="card">
-              <div className="card__header">
-                <div>
-                  <h2 className="card__title">镜像 tag</h2>
-                  <p className="card__subtitle">
-                    探测 <code>{source?.image ?? component}</code> 的 tags/list（按 semver 取最新 30 个）。
-                  </p>
-                </div>
-                <div className="card__aside">
-                  <button
-                    type="button"
-                    className="button button--sm button--ghost"
-                    onClick={() => void loadArtifacts()}
-                    disabled={artifactsLoading}
-                  >
-                    {artifactsLoading ? '探测中…' : '重新探测'}
-                  </button>
-                </div>
-              </div>
-
-              {artifacts?.image.error ? (
-                <p className="inline-error">探测镜像 tag 失败：{artifacts.image.error}</p>
-              ) : artifacts ? (
-                artifacts.image.tags.length === 0 ? (
-                  <Empty
-                    title="没有发现镜像 tag"
-                    hint="公开仓库可能还没推过镜像；私有仓库需要在源上配凭据。"
-                  />
-                ) : (
-                  <div className="tag-list">
-                    {artifacts.image.tags.map((tag) => (
-                      <span className="tag-chip" key={tag}>
-                        {tag}
-                      </span>
-                    ))}
+          <div className="grid">
+            {source?.images ? (
+              <div className="card">
+                <div className="card__header">
+                  <div>
+                    <h2 className="card__title">镜像 tag</h2>
+                    <p className="card__subtitle">
+                      探测 <code>{source.image}</code> 的 tags/list（分 alpha / beta / stable 通道，最多展示 3 个版本）。
+                    </p>
                   </div>
-                )
-              ) : artifactsError ? (
-                <p className="inline-error">{artifactsError}</p>
-              ) : (
-                <p className="loading-line">正在探测镜像 tag…</p>
-              )}
-            </div>
+                  <div className="card__aside">
+                    <button
+                      type="button"
+                      className="button button--sm button--primary"
+                      onClick={() => void handleSyncImage()}
+                      disabled={!latestImageTag || syncAction !== null}
+                      title={latestImageTag ? `同步镜像 ${latestImageTag}` : '没有可同步的镜像 tag'}
+                    >
+                      {syncAction === 'image' ? '同步中…' : '手动同步'}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--sm button--ghost"
+                      onClick={() => void loadArtifacts()}
+                      disabled={artifactsLoading}
+                    >
+                      {artifactsLoading ? '探测中…' : '探测'}
+                    </button>
+                  </div>
+                </div>
+
+                {artifactsLoading ? (
+                  <p className="loading-line">正在探测镜像 tag…</p>
+                ) : artifacts?.image.error ? (
+                  !source.has_credentials && /403|404|DENIED/i.test(artifacts.image.error) ? (
+                    <Empty
+                      title="没有可探测的镜像"
+                      hint="该项目可能只提供 Release 制品包；如果是私有镜像，需要先在源上配置镜像凭据。"
+                    />
+                  ) : (
+                    <p className="inline-error">探测镜像 tag 失败：{artifacts.image.error}</p>
+                  )
+                ) : artifacts ? (
+                  artifacts.image.tags.length === 0 ? (
+                    <Empty
+                      title="没有发现镜像 tag"
+                      hint="公开仓库可能还没推过镜像；私有仓库需要在源上配凭据。"
+                    />
+                  ) : (
+                    <div className="tag-list">
+                      {artifacts.image.tags.map((tag) => (
+                        <span className="tag-chip" key={tag}>
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )
+                ) : artifactsError ? (
+                  <p className="inline-error">{artifactsError}</p>
+                ) : (
+                  <Empty
+                    title="尚未探测镜像"
+                    hint="点击「探测」读取 registry 的 tags/list（不会自动请求）。"
+                  />
+                )}
+                {syncMessage?.scope === 'image' ? (
+                  <p className={syncMessage.tone === 'error' ? 'inline-error' : 'note'}>
+                    {syncMessage.text}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="card">
               <div className="card__header">
@@ -375,19 +712,40 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
                   <h2 className="card__title">Release 包</h2>
                   <p className="card__subtitle">
                     {source?.releases
-                      ? 'GitHub Releases 的资产（最近 10 个）；只读探测，不会触发同步。'
-                      : '当前源未开启 Release 同步；这里仅只读展示 GitHub 上的资产。'}
+                      ? 'GitHub Releases 的资产（分 alpha / beta / stable 通道，最多展示 3 个版本）；可点「手动同步」上传最新版本。'
+                      : '当前源未开启自动 Release 同步；可点「手动同步」上传最新版本到对象存储。'}
                   </p>
+                </div>
+                <div className="card__aside">
+                  <button
+                    type="button"
+                    className="button button--sm button--primary"
+                    onClick={() => void handleSyncPackages()}
+                    disabled={!latestReleaseTag || syncAction !== null}
+                    title={latestReleaseTag ? `同步 Release ${latestReleaseTag}` : '没有可同步的 Release'}
+                  >
+                    {syncAction === 'package' ? '同步中…' : '手动同步'}
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--sm button--ghost"
+                    onClick={() => void loadArtifacts()}
+                    disabled={artifactsLoading}
+                  >
+                    {artifactsLoading ? '探测中…' : '探测'}
+                  </button>
                 </div>
               </div>
 
-              {artifacts?.release_error ? (
+              {artifactsLoading ? (
+                <p className="loading-line">正在探测 Release…</p>
+              ) : artifacts?.release_error ? (
                 <p className="inline-error">探测 Release 失败：{artifacts.release_error}</p>
               ) : artifacts ? (
                 artifacts.releases.length === 0 ? (
                   <Empty
-                    title="没有发现 Release"
-                    hint="仓库可能只推镜像，或者 Release 还没有发布。"
+                    title="没有发现 Release 制品包"
+                    hint="该项目可能只提供镜像，或者 Release 还没有发布。"
                   />
                 ) : (
                   <div className="release-list">
@@ -419,8 +777,16 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
               ) : artifactsError ? (
                 <p className="inline-error">{artifactsError}</p>
               ) : (
-                <p className="loading-line">正在探测 Release…</p>
+                <Empty
+                  title="尚未探测 Release"
+                  hint="点击「探测」读取 GitHub Releases / assets（不会自动请求）。"
+                />
               )}
+              {syncMessage?.scope === 'package' ? (
+                <p className={syncMessage.tone === 'error' ? 'inline-error' : 'note'}>
+                  {syncMessage.text}
+                </p>
+              ) : null}
             </div>
           </div>
         </section>
@@ -431,7 +797,9 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
               <div>
                 <h2 className="card__title">下载地址</h2>
                 <p className="card__subtitle">
-                  镜像引用 + Release 包签名 URL；签名 URL 默认 300s 后过期，稳定链接每次重新签名。
+                  {source?.images
+                    ? '按 target 分 tab 展示镜像引用与 Release 包签名 URL；签名 URL 默认 300s 后过期，稳定链接每次重新签名。'
+                    : '按 target 分 tab 展示 Release 包签名 URL；签名 URL 默认 300s 后过期，稳定链接每次重新签名。'}
                 </p>
               </div>
               <div className="card__aside">
@@ -450,62 +818,98 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
               <p className="inline-error">{downloadError}</p>
             ) : downloads ? (
               <>
-                <div className="download-block">
-                  <h3 className="download-block__title">镜像</h3>
-                  <ul className="download-list">
-                    {downloads.images.map((image) => (
-                      <li key={image.target}>
-                        <span className="download-list__label">{image.target}</span>
-                        <code className="download-list__value">{image.reference}</code>
-                        {image.state && image.state !== 'source' ? (
-                          <StateBadge state={image.state} />
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="download-block">
-                  <h3 className="download-block__title">Release 包</h3>
-                  {downloads.packages.length === 0 ? (
-                    <p className="muted">
-                      这个版本还没有已同步到对象存储的包（开启 Release 同步并完成一轮后出现）。
-                    </p>
-                  ) : (
-                    <ul className="download-list">
-                      {downloads.packages.map((pkg) => (
-                        <li key={`${pkg.storage}:${pkg.key}`}>
-                          <span className="download-list__label">{pkg.storage}</span>
-                          <code className="download-list__value">{pkg.file}</code>
-                          <span className="muted">{formatBytes(pkg.size)}</span>
-                          {pkg.url ? (
-                            <a
-                              className="button button--sm button--primary"
-                              href={pkg.url}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              下载
-                            </a>
-                          ) : (
-                            <span className="inline-error">{pkg.error ?? '无法签名'}</span>
-                          )}
-                          <code className="download-list__path" title="稳定链接">
-                            {pkg.download_path}
-                          </code>
-                          {pkg.endpoint ? (
-                            <span className="download-list__meta">
-                              {pkg.storage} · {pkg.provider ?? 'storage'} ·{' '}
-                              {pkg.endpoint} · {pkg.bucket ?? ''}
-                              {pkg.prefix ? `/${pkg.prefix}` : ''} ·{' '}
-                              {pkg.access_token_type ?? 'presigned_url'}
-                            </span>
-                          ) : null}
-                        </li>
+                {downloadGroups.length === 0 ? (
+                  <Empty
+                    title="当前版本没有可下载地址"
+                    hint="该版本还没有可用的镜像地址或已同步的 Release 包。"
+                  />
+                ) : (
+                  <>
+                    <div className="download-tabs" role="tablist" aria-label="下载目标">
+                      {downloadGroups.map((group) => (
+                        <button
+                          key={group.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={group.key === activeDownloadGroup?.key}
+                          className={`download-tab${
+                            group.key === activeDownloadGroup?.key ? ' download-tab--active' : ''
+                          }`}
+                          onClick={() => setActiveDownloadTarget(group.key)}
+                        >
+                          {group.label}
+                        </button>
                       ))}
-                    </ul>
-                  )}
-                </div>
+                    </div>
+
+                    {activeDownloadGroup ? (
+                      <div role="tabpanel">
+                        {activeDownloadGroup.images.length > 0 ? (
+                          <div className="download-block">
+                            <h3 className="download-block__title">镜像</h3>
+                            <ul className="download-list">
+                              {activeDownloadGroup.images.map((image) => (
+                                <li key={`${image.target}:${image.reference}`}>
+                                  <code className="download-list__value">{image.reference}</code>
+                                  {image.state && image.state !== 'source' ? (
+                                    <StateBadge state={image.state} />
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+
+                        {activeDownloadGroup.key !== SOURCE_TAB_KEY ? (
+                          <div className="download-block">
+                            <h3 className="download-block__title">Release 包</h3>
+                            {activeDownloadGroup.packages.length === 0 ? (
+                              <p className="muted">
+                                {source?.releases
+                                  ? '该 target 还没有已同步到对象存储的包（完成一轮 Release 同步后出现）。'
+                                  : '该目标还没有已同步的包；可在上方手动同步 Release 包。'}
+                              </p>
+                            ) : (
+                              <ul className="download-list">
+                                {activeDownloadGroup.packages.map((pkg) => (
+                                  <li key={`${pkg.storage}:${pkg.key}`}>
+                                    <code className="download-list__value">{pkg.file}</code>
+                                    <span className="muted">{formatBytes(pkg.size)}</span>
+                                    {pkg.url ? (
+                                      <a
+                                        className="button button--sm button--primary"
+                                        href={pkg.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                      >
+                                        下载
+                                      </a>
+                                    ) : (
+                                      <span className="inline-error">
+                                        {pkg.error ?? '无法签名'}
+                                      </span>
+                                    )}
+                                    <code className="download-list__path" title="稳定链接">
+                                      {pkg.download_path}
+                                    </code>
+                                    {pkg.endpoint ? (
+                                      <span className="download-list__meta">
+                                        {pkg.storage} · {pkg.provider ?? 'storage'} ·{' '}
+                                        {pkg.endpoint} · {pkg.bucket ?? ''}
+                                        {pkg.prefix ? `/${pkg.prefix}` : ''} ·{' '}
+                                        {pkg.access_token_type ?? 'presigned_url'}
+                                      </span>
+                                    ) : null}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </>
+                )}
 
                 <p className="form-hint">
                   版本 <code>{downloads.version}</code> · 签名 URL {downloads.expires_in}s 后过期；
@@ -514,6 +918,11 @@ export function SourceDetailPage({ component, topology, runs, onOpenSync, onBack
               </>
             ) : downloadsLoading ? (
               <p className="loading-line">正在生成下载地址…</p>
+            ) : !downloadsAttempted ? (
+              <Empty
+                title="尚未加载下载地址"
+                hint="点击「刷新」加载当前版本的可下载地址（不会自动刷新）。"
+              />
             ) : (
               <Empty
                 title="还没有可下载的版本"

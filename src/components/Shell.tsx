@@ -32,8 +32,8 @@ function backendVersion(value?: string | null): string {
 function BrandMark() {
   return (
     <span className="brand-mark" aria-hidden="true">
-      {/* 一个包裹在云之间移动的箭头：分发而不是构建。 */}
-      <svg viewBox="0 0 20 20" width="17" height="17">
+      {/* 一个包裹在源与目标之间分发：与 public/favicon.svg 同一套几何。 */}
+      <svg viewBox="0 0 20 20" width="32" height="32">
         <g fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 6.2h9.4M9.8 3.6l2.6 2.6-2.6 2.6" />
           <path d="M17 13.8H7.6M10.2 11.2 7.6 13.8l2.6 2.6" />

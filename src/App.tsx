@@ -141,6 +141,11 @@ export default function App() {
           runs={runs}
           onOpenSync={(id) => navigate(`syncs/${id}`)}
           onBack={() => navigate('targets')}
+          onRenamed={(component) => {
+            navigate(`targets/${encodeURIComponent(component)}`)
+            void refresh()
+          }}
+          onChanged={() => void refresh()}
         />
       ) : (
         <TargetsPage

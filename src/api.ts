@@ -73,6 +73,7 @@ export interface RunSummary {
   id: number
   component: string
   version: string
+  source_ref?: string
   source_digest: string
   state: string
   actor: string
@@ -116,6 +117,7 @@ export interface SourceInfo {
   image: string
   registry: string
   repository: string
+  images: boolean
   releases: boolean
   storage: string[] | null
   has_credentials: boolean
@@ -138,6 +140,7 @@ export interface NewSourceInput {
   repository?: string
   username?: string
   password?: string
+  images?: boolean
   releases?: boolean
   storage?: string[]
 }
@@ -157,6 +160,38 @@ export function addSource(input: NewSourceInput): Promise<AddSourceResponse> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   })
+}
+
+export interface UpdateSourceInput {
+  /** 新组件名（重命名）；省略时后端在只改仓库路径时自动跟随。 */
+  component?: string
+  registry?: string
+  repository?: string
+  username?: string
+  password?: string
+  images?: boolean
+  releases?: boolean
+  storage?: string[]
+}
+
+export interface UpdateSourceResponse {
+  source: SourceInfo
+  sources: SourceInfo[]
+}
+
+/** `PUT /api/sources/{component}`：修改已有源，写覆盖层并热更新。 */
+export function updateSource(
+  component: string,
+  input: UpdateSourceInput,
+): Promise<UpdateSourceResponse> {
+  return request<UpdateSourceResponse>(
+    `/api/sources/${encodeURIComponent(component)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  )
 }
 
 export interface TargetDetail {
@@ -188,6 +223,72 @@ export interface SyncDetail {
 
 export function getSync(id: number): Promise<SyncDetail> {
   return request<SyncDetail>(`/api/syncs/${id}`)
+}
+
+export interface ManualSyncTargetReport {
+  target: string
+  state: string
+  target_digest?: string | null
+  blobs_total: number
+  blobs_uploaded: number
+  bytes_uploaded: number
+  note?: string | null
+}
+
+export interface ManualSyncResult {
+  component: string
+  version: string
+  source_digest: string
+  run_id?: number | null
+  targets: ManualSyncTargetReport[]
+}
+
+/** `POST /api/syncs`：手动触发一次镜像分发。 */
+export function triggerSync(input: {
+  component: string
+  tag: string
+  targets?: string[]
+  force?: boolean
+}): Promise<ManualSyncResult> {
+  return request<ManualSyncResult>('/api/syncs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export interface PackageSyncStorageReport {
+  storage: string
+  uploaded: number
+  skipped: number
+  failed: number
+}
+
+export interface PackageSyncResult {
+  component: string
+  version: string
+  release_tag: string | null
+  assets_total: number
+  uploaded: number
+  skipped: number
+  failed: number
+  storages: PackageSyncStorageReport[]
+}
+
+/** 手动把某个 tag 的 Release 资产同步到对象存储。 */
+export function syncPackages(
+  component: string,
+  tag: string,
+  storage?: string[],
+): Promise<PackageSyncResult> {
+  return request<PackageSyncResult>(
+    `/api/sources/${encodeURIComponent(component)}/packages/sync`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tag, storage }),
+    },
+  )
 }
 
 export interface ReleaseAsset {
