@@ -1159,6 +1159,15 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+.api-ai-card {
+  border-color: var(--accent-border);
+  background: var(--surface);
+}
+
+.api-ai-url {
+  width: 100%;
+}
+
 /* 接口卡片头部：把有限枚举（如 target 集合）直接摊开，收起“调用示例”也能看到。 */
 .api-enum-hint {
   display: flex;

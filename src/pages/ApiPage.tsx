@@ -7,6 +7,8 @@ import {
   type SelfCheckResponse,
 } from '../api'
 import { Badge, Empty } from '../components/ui'
+import { CopyButton } from '../components/CopyButton'
+import { absoluteUrl } from '../format'
 import { selfCheckHasAuthFailure, selfCheckTokenNote } from '../selfcheck'
 import { highlightCurl, highlightJson } from '../highlight'
 import {
@@ -70,6 +72,11 @@ export function ApiPage() {
   const specInfo = (spec?.info ?? {}) as Record<string, unknown>
   const operations = useMemo(() => operationsOf(spec), [spec])
   const baseUrl = useMemo(() => baseUrlOf(spec), [spec])
+  const aiReadUrl = useMemo(() => {
+    const base = baseUrl?.trim().replace(/\/+$/, '')
+    if (base && !base.includes('<')) return `${base}/open/v1/openapi.json`
+    return absoluteUrl('/api/openapi.json')
+  }, [baseUrl])
   const role = status?.required_role || status?.required_roles?.[0] || '—'
 
   async function runCheck() {
@@ -283,6 +290,33 @@ export function ApiPage() {
               ))}
             </div>
           )}
+        </section>
+
+        <section className="block">
+          <div className="card api-ai-card">
+            <div className="card__header">
+              <div>
+                <h2 className="card__title">AI 阅读</h2>
+                <p className="card__subtitle">
+                  写给 AI / 客户端生成器的机器可读接口契约（OpenAPI 3.1 JSON，无需令牌）。
+                </p>
+              </div>
+              <div className="card__aside">
+                <CopyButton
+                  value={aiReadUrl}
+                  label="复制地址"
+                  title={`复制给 AI 阅读的 OpenAPI 地址：${aiReadUrl}`}
+                />
+              </div>
+            </div>
+            <input
+              className="input input--readonly api-ai-url"
+              value={aiReadUrl}
+              readOnly
+              aria-label="AI 阅读地址"
+              spellCheck={false}
+            />
+          </div>
         </section>
       </main>
     </div>
