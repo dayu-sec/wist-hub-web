@@ -179,6 +179,23 @@ export interface UpdateSourceResponse {
   sources: SourceInfo[]
 }
 
+export interface DeleteSourceResponse {
+  removed: string
+  sources: SourceInfo[]
+}
+
+/** `DELETE /api/sources/{component}?confirm=<component>`：删除已有源（写 tombstone）。 */
+export function deleteSource(
+  component: string,
+  confirm: string,
+): Promise<DeleteSourceResponse> {
+  const params = new URLSearchParams({ confirm })
+  return request<DeleteSourceResponse>(
+    `/api/sources/${encodeURIComponent(component)}?${params.toString()}`,
+    { method: 'DELETE' },
+  )
+}
+
 /** `PUT /api/sources/{component}`：修改已有源，写覆盖层并热更新。 */
 export function updateSource(
   component: string,
@@ -243,14 +260,32 @@ export interface ManualSyncResult {
   targets: ManualSyncTargetReport[]
 }
 
-/** `POST /api/syncs`：手动触发一次镜像分发。 */
+export interface SyncJob<T = unknown> {
+  id: number
+  kind: 'image' | 'package'
+  component: string
+  tag: string
+  state: 'running' | 'ok' | 'failed'
+  started_at: string
+  finished_at: string | null
+  run_id: number | null
+  result: T | null
+  error: string | null
+}
+
+/** 查询后台同步任务的状态；`state` 变成 ok / failed 后无需再轮询。 */
+export function getSyncJob<T = unknown>(id: number): Promise<SyncJob<T>> {
+  return request<SyncJob<T>>(`/api/syncs/jobs/${id}`)
+}
+
+/** `POST /api/syncs`：手动触发一次镜像分发（立即返回后台任务）。 */
 export function triggerSync(input: {
   component: string
   tag: string
   targets?: string[]
   force?: boolean
-}): Promise<ManualSyncResult> {
-  return request<ManualSyncResult>('/api/syncs', {
+}): Promise<SyncJob<ManualSyncResult>> {
+  return request<SyncJob<ManualSyncResult>>('/api/syncs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -267,6 +302,7 @@ export interface PackageSyncStorageReport {
 export interface PackageSyncResult {
   component: string
   version: string
+  run_id?: number | null
   release_tag: string | null
   assets_total: number
   uploaded: number
@@ -275,13 +311,13 @@ export interface PackageSyncResult {
   storages: PackageSyncStorageReport[]
 }
 
-/** 手动把某个 tag 的 Release 资产同步到对象存储。 */
+/** 手动把某个 tag 的 Release 资产同步到对象存储（立即返回后台任务）。 */
 export function syncPackages(
   component: string,
   tag: string,
   storage?: string[],
-): Promise<PackageSyncResult> {
-  return request<PackageSyncResult>(
+): Promise<SyncJob<PackageSyncResult>> {
+  return request<SyncJob<PackageSyncResult>>(
     `/api/sources/${encodeURIComponent(component)}/packages/sync`,
     {
       method: 'POST',
@@ -422,6 +458,8 @@ export interface SelfCheckResponse {
   base_url?: string | null
   required_role?: string
   required_roles?: string[]
+  /** 本次回环调用使用哪把令牌：页面填写的 `provided`，还是当前登录令牌 `login`。 */
+  token_source?: 'provided' | 'login'
   results: SelfCheckResult[]
 }
 

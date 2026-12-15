@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ApiError, addSource, type AddedSource, type TargetsResponse } from '../api'
+import { DeleteSourceDialog } from '../components/DeleteSourceDialog'
 import { Badge, Empty } from '../components/ui'
 
 interface Props {
@@ -47,6 +48,7 @@ export function TargetsPage({ topology, onChanged, onOpenSource }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [added, setAdded] = useState<AddedSource | null>(null)
   const [notes, setNotes] = useState<string[]>([])
+  const [deleting, setDeleting] = useState<string | null>(null)
 
   const derived = deriveRepo(repo)
 
@@ -307,16 +309,30 @@ export function TargetsPage({ topology, onChanged, onOpenSource }: Props) {
                           )}
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className="button button--sm button--ghost"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              onOpenSource?.(source.component)
-                            }}
-                          >
-                            详情
-                          </button>
+                          <div className="row-actions">
+                            <button
+                              type="button"
+                              className="button button--sm button--ghost"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                onOpenSource?.(source.component)
+                              }}
+                              onKeyDown={(event) => event.stopPropagation()}
+                            >
+                              详情
+                            </button>
+                            <button
+                              type="button"
+                              className="button button--sm button--danger"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                setDeleting(source.component)
+                              }}
+                              onKeyDown={(event) => event.stopPropagation()}
+                            >
+                              删除
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -327,6 +343,16 @@ export function TargetsPage({ topology, onChanged, onOpenSource }: Props) {
           </div>
         </section>
       </main>
+      {deleting ? (
+        <DeleteSourceDialog
+          component={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null)
+            onChanged?.()
+          }}
+        />
+      ) : null}
     </div>
   )
 }

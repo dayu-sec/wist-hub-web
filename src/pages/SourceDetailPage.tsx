@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ApiError,
   getComponentDownloads,
   getSourceArtifacts,
   getSync,
+  getSyncJob,
   syncPackages,
   triggerSync,
   updateSource,
@@ -11,6 +12,7 @@ import {
   type RunSummary,
   type SourceArtifacts,
   type SyncDetail,
+  type SyncJob,
   type TargetsResponse,
 } from '../api'
 import {
@@ -20,6 +22,7 @@ import {
   percent,
   shortDigest,
 } from '../format'
+import { DeleteSourceDialog } from '../components/DeleteSourceDialog'
 import { Badge, Empty, StateBadge } from '../components/ui'
 import {
   buildDownloadGroups,
@@ -36,6 +39,22 @@ interface Props {
   onBack: () => void
   onRenamed?: (component: string) => void
   onChanged?: () => void
+}
+
+const JOB_POLL_MS = 1000
+
+/** 等后台同步任务结束（运行中每秒查一次状态；切走页面后停止轮询）。 */
+async function waitForSyncJob<T>(
+  job: SyncJob<T>,
+  isCurrent: () => boolean = () => true,
+): Promise<SyncJob<T>> {
+  let current = job
+  while (current.state === 'running' && isCurrent()) {
+    await new Promise((resolve) => window.setTimeout(resolve, JOB_POLL_MS))
+    if (!isCurrent()) break
+    current = await getSyncJob<T>(current.id)
+  }
+  return current
 }
 
 export function SourceDetailPage({
@@ -81,6 +100,10 @@ export function SourceDetailPage({
   const [editStorage, setEditStorage] = useState('')
   const [editSaving, setEditSaving] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  // 后台任务轮询跨组件切换时，避免旧页面的结果写回新组件。
+  const componentRef = useRef(component)
+  componentRef.current = component
 
   const loadArtifacts = useCallback(async () => {
     setArtifactsLoading(true)
@@ -128,8 +151,10 @@ export function SourceDetailPage({
     setDownloadsAttempted(false)
     setActiveDownloadTarget(null)
     setSyncMessage(null)
+    setSyncAction(null)
     setEditing(false)
     setEditError(null)
+    setDeleting(false)
     void loadDownloads()
   }, [component, loadDownloads])
 
@@ -202,56 +227,101 @@ export function SourceDetailPage({
   async function handleSyncImage() {
     if (!latestImageTag || syncAction) return
     setSyncAction('image')
-    setSyncMessage(null)
+    setSyncMessage({
+      scope: 'image',
+      tone: 'ok',
+      text: `镜像 ${latestImageTag} 已在后台同步，等待完成…`,
+    })
     try {
-      const report = await triggerSync({ component, tag: latestImageTag })
-      const failed = report.targets.filter((target) => target.state === 'failed').length
-      const detail = report.targets
-        .map(
-          (target) =>
-            `${target.target}: ${target.state}${target.note ? `（${target.note}）` : ''}`,
-        )
-        .join('，')
-      const runRef = report.run_id ? ` · run #${report.run_id}` : ''
-      setSyncMessage({
-        scope: 'image',
-        tone: failed > 0 ? 'error' : 'ok',
-        text: `镜像 ${latestImageTag} 同步完成${detail ? `（${detail}）` : ''}${runRef}`,
-      })
+      const started = await triggerSync({ component, tag: latestImageTag })
+      const job = await waitForSyncJob(started, () => componentRef.current === component)
+      if (componentRef.current !== component) return
+      if (job.state === 'failed') {
+        setSyncMessage({
+          scope: 'image',
+          tone: 'error',
+          text: `镜像同步失败：${job.error ?? '后台任务失败'}`,
+        })
+      } else if (job.result) {
+        const report = job.result
+        const failed = report.targets.filter((target) => target.state === 'failed').length
+        const detail = report.targets
+          .map(
+            (target) =>
+              `${target.target}: ${target.state}${target.note ? `（${target.note}）` : ''}`,
+          )
+          .join('，')
+        const runRef = job.run_id ?? report.run_id
+        setSyncMessage({
+          scope: 'image',
+          tone: failed > 0 ? 'error' : 'ok',
+          text: `镜像 ${latestImageTag} 同步完成${detail ? `（${detail}）` : ''}${runRef ? ` · run #${runRef}` : ''}`,
+        })
+      } else {
+        setSyncMessage({
+          scope: 'image',
+          tone: 'error',
+          text: `镜像同步失败：后台任务没有返回结果`,
+        })
+      }
       await loadDownloads()
       onChanged?.()
     } catch (err) {
+      if (componentRef.current !== component) return
       setSyncMessage({
         scope: 'image',
         tone: 'error',
         text: err instanceof ApiError ? `镜像同步失败：${err.message}（${err.code}）` : `镜像同步失败：${String(err)}`,
       })
     } finally {
-      setSyncAction(null)
+      if (componentRef.current === component) setSyncAction(null)
     }
   }
 
   async function handleSyncPackages() {
     if (!latestReleaseTag || syncAction) return
     setSyncAction('package')
-    setSyncMessage(null)
+    setSyncMessage({
+      scope: 'package',
+      tone: 'ok',
+      text: `Release ${latestReleaseTag} 已在后台同步，等待完成…`,
+    })
     try {
-      const report = await syncPackages(component, latestReleaseTag)
-      setSyncMessage({
-        scope: 'package',
-        tone: report.failed > 0 ? 'error' : 'ok',
-        text: `Release ${latestReleaseTag} 同步完成：上传 ${report.uploaded}、跳过 ${report.skipped}、失败 ${report.failed}`,
-      })
+      const started = await syncPackages(component, latestReleaseTag)
+      const job = await waitForSyncJob(started, () => componentRef.current === component)
+      if (componentRef.current !== component) return
+      if (job.state === 'failed') {
+        setSyncMessage({
+          scope: 'package',
+          tone: 'error',
+          text: `Release 同步失败：${job.error ?? '后台任务失败'}`,
+        })
+      } else if (job.result) {
+        const report = job.result
+        const runRef = job.run_id ?? report.run_id
+        setSyncMessage({
+          scope: 'package',
+          tone: report.failed > 0 ? 'error' : 'ok',
+          text: `Release ${latestReleaseTag} 同步完成：上传 ${report.uploaded}、跳过 ${report.skipped}、失败 ${report.failed}${runRef ? ` · run #${runRef}` : ''}`,
+        })
+      } else {
+        setSyncMessage({
+          scope: 'package',
+          tone: 'error',
+          text: `Release 同步失败：后台任务没有返回结果`,
+        })
+      }
       await loadDownloads()
       onChanged?.()
     } catch (err) {
+      if (componentRef.current !== component) return
       setSyncMessage({
         scope: 'package',
         tone: 'error',
         text: err instanceof ApiError ? `Release 同步失败：${err.message}（${err.code}）` : `Release 同步失败：${String(err)}`,
       })
     } finally {
-      setSyncAction(null)
+      if (componentRef.current === component) setSyncAction(null)
     }
   }
 
@@ -314,6 +384,15 @@ export function SourceDetailPage({
             </p>
           </div>
           <div className="page-actions">
+            {source ? (
+              <button
+                type="button"
+                className="button button--danger button--sm"
+                onClick={() => setDeleting(true)}
+              >
+                删除源
+              </button>
+            ) : null}
             <button type="button" className="button button--ghost" onClick={onBack}>
               返回源列表
             </button>
@@ -999,6 +1078,17 @@ export function SourceDetailPage({
           </div>
         </section>
       </main>
+      {deleting && source ? (
+        <DeleteSourceDialog
+          component={component}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => {
+            setDeleting(false)
+            onBack()
+            onChanged?.()
+          }}
+        />
+      ) : null}
     </div>
   )
 }

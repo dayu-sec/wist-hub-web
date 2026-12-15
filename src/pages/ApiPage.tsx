@@ -133,7 +133,7 @@ export function ApiPage() {
               type={showToken ? 'text' : 'password'}
               value={token}
               onChange={(event) => setToken(event.target.value)}
-              placeholder="wcr_…"
+              placeholder="wcr_…（留空 = 当前登录令牌）"
               autoComplete="off"
               spellCheck={false}
               aria-label="API token"
@@ -181,7 +181,23 @@ export function ApiPage() {
           ) : null}
 
           {check?.enabled ? (
-            <div className="table-wrap">
+            <>
+              <p className="form-hint self-check-token-note">
+                {check.token_source === 'provided'
+                  ? '本次自检使用页面填写的 API token 回环调用开放面；401 表示令牌无效、缺少角色或不在组件授权范围。'
+                  : '未填写 API token：本次使用当前登录令牌回环调用开放面；如需验证外部令牌，请在上方填入后重新执行自检。'}
+              </p>
+              {check.results.some(
+                (result) =>
+                  result.id !== 'baseline' &&
+                  result.id !== 'listener' &&
+                  result.http_status === 401,
+              ) && check.token_source === 'provided' ? (
+                <p className="inline-error">
+                  API token 未通过鉴权：带头令牌的接口返回了 401。
+                </p>
+              ) : null}
+              <div className="table-wrap">
               <table className="table self-check-table">
                 <thead>
                   <tr>
@@ -250,7 +266,8 @@ export function ApiPage() {
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           ) : null}
         </section>
 
