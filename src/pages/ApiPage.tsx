@@ -7,6 +7,7 @@ import {
   type SelfCheckResponse,
 } from '../api'
 import { Badge, Empty } from '../components/ui'
+import { selfCheckHasAuthFailure, selfCheckTokenNote } from '../selfcheck'
 import { highlightCurl, highlightJson } from '../highlight'
 import {
   baseUrlOf,
@@ -183,16 +184,9 @@ export function ApiPage() {
           {check?.enabled ? (
             <>
               <p className="form-hint self-check-token-note">
-                {check.token_source === 'provided'
-                  ? '本次自检使用页面填写的 API token 回环调用开放面；401 表示令牌无效、缺少角色或不在组件授权范围。'
-                  : '未填写 API token：本次使用当前登录令牌回环调用开放面；如需验证外部令牌，请在上方填入后重新执行自检。'}
+                {selfCheckTokenNote(check.token_source)}
               </p>
-              {check.results.some(
-                (result) =>
-                  result.id !== 'baseline' &&
-                  result.id !== 'listener' &&
-                  result.http_status === 401,
-              ) && check.token_source === 'provided' ? (
+              {selfCheckHasAuthFailure(check.results, check.token_source) ? (
                 <p className="inline-error">
                   API token 未通过鉴权：带头令牌的接口返回了 401。
                 </p>

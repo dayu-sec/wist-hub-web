@@ -14,7 +14,8 @@
 | 总览 | `GET /healthz`、`GET /api/targets`、`GET /api/syncs`、`GET /api/syncs/{id}` | 组件 × 云矩阵：每个组件取**最近一次分发**，逐目标显示状态与 digest 是否一致 |
 | 同步记录 | `GET /api/syncs` | 最近 50 次分发；按组件 / 状态筛选，点行进入详情 |
 | 同步详情 | `GET /api/syncs/{id}` | 每个目标的逐层 / 字节进度、digest 判等、错误；逐层 attempts。进行中的 run 每 5 秒自动刷新 |
-| 目标与源 | `GET /api/targets`、`POST /api/sources`、`GET /api/sources/{component}/artifacts`、`GET /api/components/{component}/downloads` | `[[targets]]` / `[[sources]]` 清单；**不回声任何凭据**。卡片右上角可**添加源**（只填 GitHub 仓库）。点源行进入**源详情**：配置、最近分发与目标进度、历史、镜像 tag、GitHub Release 资产、**下载地址**（镜像引用 + 包签名 URL） |
+| 目标 | `GET /api/targets` | `[[targets]]` 清单与配套对象存储；**不回声任何凭据** |
+| 源 | `GET /api/targets`、`POST /api/sources`、`DELETE /api/sources/{component}`、`PUT /api/sources/{component}` | `[[sources]]` 清单；**不回声任何凭据**。右上角可**添加源**（只填 GitHub 仓库），行内可删除 / 进入详情。源详情：`GET /api/sources/{component}/artifacts`、`GET /api/components/{component}/downloads`（配置、最近分发与目标进度、历史、镜像 tag、GitHub Release 资产、下载地址） |
 | 接口自检 | `GET /api/meta` + 各只看不写接口 | 接口清单来自 ctrl，不在前端维护第二份；内部接口每 30s、外部接口每 5min 在浏览器里真实探测，写接口不探测 |
 
 **口径**：零记录 ≠ 故障。「未分发」是账本里没有记录；「已跳过」是目标端 HEAD 命中（零上传），

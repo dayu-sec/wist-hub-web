@@ -9,10 +9,11 @@ import {
   triggerSync,
   updateSource,
   type ComponentDownloads,
+  type ManualSyncResult,
+  type PackageSyncResult,
   type RunSummary,
   type SourceArtifacts,
   type SyncDetail,
-  type SyncJob,
   type TargetsResponse,
 } from '../api'
 import {
@@ -21,8 +22,10 @@ import {
   formatDuration,
   percent,
   shortDigest,
+  stateLabel,
 } from '../format'
 import { DeleteSourceDialog } from '../components/DeleteSourceDialog'
+import { waitForSyncJob } from '../sync'
 import { Badge, Empty, StateBadge } from '../components/ui'
 import {
   buildDownloadGroups,
@@ -41,21 +44,6 @@ interface Props {
   onChanged?: () => void
 }
 
-const JOB_POLL_MS = 1000
-
-/** 等后台同步任务结束（运行中每秒查一次状态；切走页面后停止轮询）。 */
-async function waitForSyncJob<T>(
-  job: SyncJob<T>,
-  isCurrent: () => boolean = () => true,
-): Promise<SyncJob<T>> {
-  let current = job
-  while (current.state === 'running' && isCurrent()) {
-    await new Promise((resolve) => window.setTimeout(resolve, JOB_POLL_MS))
-    if (!isCurrent()) break
-    current = await getSyncJob<T>(current.id)
-  }
-  return current
-}
 
 export function SourceDetailPage({
   component,
@@ -234,7 +222,10 @@ export function SourceDetailPage({
     })
     try {
       const started = await triggerSync({ component, tag: latestImageTag })
-      const job = await waitForSyncJob(started, () => componentRef.current === component)
+      const job = await waitForSyncJob(started, {
+        poll: (id) => getSyncJob<ManualSyncResult>(id),
+        isCurrent: () => componentRef.current === component,
+      })
       if (componentRef.current !== component) return
       if (job.state === 'failed') {
         setSyncMessage({
@@ -248,7 +239,7 @@ export function SourceDetailPage({
         const detail = report.targets
           .map(
             (target) =>
-              `${target.target}: ${target.state}${target.note ? `（${target.note}）` : ''}`,
+              `${target.target}: ${stateLabel(target.state)}${target.note ? `（${target.note}）` : ''}`,
           )
           .join('，')
         const runRef = job.run_id ?? report.run_id
@@ -288,7 +279,10 @@ export function SourceDetailPage({
     })
     try {
       const started = await syncPackages(component, latestReleaseTag)
-      const job = await waitForSyncJob(started, () => componentRef.current === component)
+      const job = await waitForSyncJob(started, {
+        poll: (id) => getSyncJob<PackageSyncResult>(id),
+        isCurrent: () => componentRef.current === component,
+      })
       if (componentRef.current !== component) return
       if (job.state === 'failed') {
         setSyncMessage({
@@ -384,15 +378,6 @@ export function SourceDetailPage({
             </p>
           </div>
           <div className="page-actions">
-            {source ? (
-              <button
-                type="button"
-                className="button button--danger button--sm"
-                onClick={() => setDeleting(true)}
-              >
-                删除源
-              </button>
-            ) : null}
             <button type="button" className="button button--ghost" onClick={onBack}>
               返回源列表
             </button>
@@ -649,6 +634,8 @@ export function SourceDetailPage({
                                     {target.target_digest ? (
                                       same ? (
                                         <Badge tone="green">一致</Badge>
+                                      ) : target.state === 'skipped' ? (
+                                        <Badge tone="amber">保留原 digest</Badge>
                                       ) : (
                                         <Badge tone="red">不一致</Badge>
                                       )
@@ -1077,6 +1064,34 @@ export function SourceDetailPage({
             )}
           </div>
         </section>
+
+        {source ? (
+          <section className="block">
+            <div className="card card--danger">
+              <div className="card__header">
+                <div>
+                  <h2 className="card__title">危险区</h2>
+                  <p className="card__subtitle">
+                    删除源只会移除订阅配置（写入 tombstone，重启后不会复活）；已分发到目标的镜像、
+                    Release 包与历史账本都会保留。
+                  </p>
+                </div>
+              </div>
+              <div className="danger-row">
+                <p className="danger-row__copy">
+                  删除后该源不再参与轮询与分发，操作不可撤销。
+                </p>
+                <button
+                  type="button"
+                  className="button button--danger button--sm"
+                  onClick={() => setDeleting(true)}
+                >
+                  删除源
+                </button>
+              </div>
+            </div>
+          </section>
+        ) : null}
       </main>
       {deleting && source ? (
         <DeleteSourceDialog

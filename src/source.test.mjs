@@ -4,6 +4,9 @@ import test from 'node:test'
 
 import {
   buildDownloadGroups,
+  deleteConfirmMatches,
+  deriveRepo,
+  filterSources,
   nextEditComponent,
   repoLeaf,
   SOURCE_TAB_KEY,
@@ -24,6 +27,60 @@ const pkg = (storage, file) => ({
   sha256: null,
   state: 'ok',
   download_path: `/api/downloads/demo/v1/${file}?storage=${storage}`,
+})
+
+test('deleteConfirmMatches 忽略首尾空白但要求完整源名', () => {
+  assert.equal(deleteConfirmMatches('demo', 'demo'), true)
+  assert.equal(deleteConfirmMatches('  demo  ', 'demo'), true)
+  assert.equal(deleteConfirmMatches('Dem', 'demo'), false)
+  assert.equal(deleteConfirmMatches('demo2', 'demo'), false)
+  assert.equal(deleteConfirmMatches('', 'demo'), false)
+  assert.equal(deleteConfirmMatches('   ', 'demo'), false)
+})
+
+test('filterSources 按关键词与 Release 同步方式过滤', () => {
+  const sources = [
+    { component: 'wist-agent', repository: 'dayu-sec/wist-agent', registry: 'ghcr.io', image: 'ghcr.io/dayu-sec/wist-agent', releases: true },
+    { component: 'warp-parse', repository: 'wp-labs/warp-parse', registry: 'ghcr.io', image: 'ghcr.io/wp-labs/warp-parse', releases: false },
+  ]
+  assert.deepEqual(
+    filterSources(sources, '', '').map((item) => item.component),
+    ['wist-agent', 'warp-parse'],
+  )
+  assert.deepEqual(
+    filterSources(sources, ' WARP ', '').map((item) => item.component),
+    ['warp-parse'],
+  )
+  assert.deepEqual(
+    filterSources(sources, 'dayu-sec', '').map((item) => item.component),
+    ['wist-agent'],
+  )
+  assert.deepEqual(
+    filterSources(sources, '', 'auto').map((item) => item.component),
+    ['wist-agent'],
+  )
+  assert.deepEqual(
+    filterSources(sources, '', 'manual').map((item) => item.component),
+    ['warp-parse'],
+  )
+  assert.deepEqual(filterSources(sources, 'nothing', ''), [])
+})
+
+test('deriveRepo 从仓库输入推导组件名与 ghcr 镜像', () => {
+  assert.deepEqual(deriveRepo('dayu-sec/wist-agent'), {
+    component: 'wist-agent',
+    image: 'ghcr.io/dayu-sec/wist-agent',
+  })
+  assert.deepEqual(deriveRepo('https://github.com/dayu-sec/wist-agent.git'), {
+    component: 'wist-agent',
+    image: 'ghcr.io/dayu-sec/wist-agent',
+  })
+  assert.deepEqual(deriveRepo('git@github.com:dayu-sec/wist-agent.git'), {
+    component: 'wist-agent',
+    image: 'ghcr.io/dayu-sec/wist-agent',
+  })
+  assert.equal(deriveRepo('wist-agent'), null)
+  assert.equal(deriveRepo(''), null)
 })
 
 test('repoLeaf 支持 owner/repo、GitHub URL 与 .git 后缀', () => {

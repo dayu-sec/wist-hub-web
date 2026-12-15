@@ -11,6 +11,66 @@ export interface DownloadGroup {
 
 export const SOURCE_TAB_KEY = '__source__'
 
+export interface DerivedRepo {
+  component: string
+  image: string
+}
+
+/** 前端只做预览；真正的推导与校验在 ctrl 的 `POST /api/sources`。 */
+export function deriveRepo(input: string): DerivedRepo | null {
+  let path = input.trim()
+  if (!path) return null
+  for (const prefix of [
+    'git@github.com:',
+    'https://github.com/',
+    'http://github.com/',
+    'github.com/',
+  ]) {
+    if (path.startsWith(prefix)) {
+      path = path.slice(prefix.length)
+      break
+    }
+  }
+  path = path.split(/[?#]/)[0].replace(/^\/+|\/+$/g, '')
+  const [owner, leaf] = path.split('/')
+  if (!owner || !leaf) return null
+  const repo = leaf.replace(/\.git$/, '')
+  if (!repo) return null
+  return { component: repo, image: `ghcr.io/${owner}/${repo}` }
+}
+
+/** 删除源的二次确认：必须完整输入源名（忽略用户输入的首尾空白）。 */
+export function deleteConfirmMatches(input: string, component: string): boolean {
+  return input.trim() === component
+}
+
+export type ReleaseFilterMode = '' | 'auto' | 'manual'
+
+export interface FilterableSource {
+  component: string
+  repository: string
+  registry: string
+  image: string
+  releases: boolean
+}
+
+/** 源列表筛选：关键词匹配组件 / 仓库 / registry / 镜像，按 Release 包同步方式过滤。 */
+export function filterSources<T extends FilterableSource>(
+  sources: T[],
+  query: string,
+  releaseMode: ReleaseFilterMode,
+): T[] {
+  const needle = query.trim().toLowerCase()
+  return sources.filter((source) => {
+    if (releaseMode === 'auto' && !source.releases) return false
+    if (releaseMode === 'manual' && source.releases) return false
+    if (!needle) return true
+    return [source.component, source.repository, source.registry, source.image].some((value) =>
+      value.toLowerCase().includes(needle),
+    )
+  })
+}
+
 /** 从 GitHub 仓库输入里取最后一段（组件名约定）。 */
 export function repoLeaf(input: string): string | null {
   let path = input.trim()

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ApiError, deleteSource } from '../api'
+import { deleteConfirmMatches } from '../source'
 
 interface Props {
   component: string
@@ -14,7 +15,7 @@ export function DeleteSourceDialog({ component, onClose, onDeleted }: Props) {
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const nameMatches = confirmName.trim() === component
+  const nameMatches = deleteConfirmMatches(confirmName, component)
 
   async function handleDelete() {
     if (!nameMatches || deleting) return

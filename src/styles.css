@@ -2516,6 +2516,14 @@ a:focus-visible {
   font-size: 12.5px;
 }
 
+/* 源列表的搜索框：与旁边的 select 同高，不撑满页头。 */
+.page-actions .source-filter {
+  width: 240px;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
 .table--clickable tbody tr {
   cursor: pointer;
 }
@@ -3803,4 +3811,32 @@ a:focus-visible {
   font-family: var(--font-mono);
   font-size: 11px;
   overflow-wrap: anywhere;
+}
+
+/* ---------- 源详情：危险区 ---------- */
+
+.card--danger {
+  border-color: var(--crit-border);
+}
+
+.card--danger .card__title {
+  color: var(--crit);
+}
+
+.danger-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--crit-border);
+  border-radius: var(--radius);
+  background: var(--crit-soft);
+}
+
+.danger-row__copy {
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
 }

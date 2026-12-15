@@ -85,12 +85,15 @@ export function SyncDetailPage({ id, onBack }: Props) {
   const mismatched = targets.filter(
     (target) => target.target_digest && target.target_digest !== run.source_digest,
   )
+  const hasDigestError = mismatched.some((target) => target.state === 'failed')
   const pending = targets.filter((target) => !target.target_digest)
   const digestSummary =
     targets.length === 0
       ? null
       : mismatched.length > 0
-        ? { tone: 'red' as const, label: '有目标 digest 不一致' }
+        ? hasDigestError
+          ? { tone: 'red' as const, label: '有目标 digest 不一致' }
+          : { tone: 'amber' as const, label: '有目标保留原 digest' }
         : pending.length > 0
           ? { tone: 'amber' as const, label: '有目标尚未写 tag' }
           : { tone: 'green' as const, label: '全部目标 digest 一致' }
@@ -192,6 +195,8 @@ export function SyncDetailPage({ id, onBack }: Props) {
                           {target.target_digest ? (
                             same ? (
                               <Badge tone="green">一致</Badge>
+                            ) : target.state === 'skipped' ? (
+                              <Badge tone="amber">保留原 digest</Badge>
                             ) : (
                               <Badge tone="red">不一致</Badge>
                             )
@@ -220,7 +225,11 @@ export function SyncDetailPage({ id, onBack }: Props) {
                       </div>
                     </dl>
 
-                    {target.error ? <p className="inline-error">{target.error}</p> : null}
+                    {target.error ? (
+                      <p className={target.state === 'failed' ? 'inline-error' : 'note'}>
+                        {target.error}
+                      </p>
+                    ) : null}
                   </div>
                 )
               })}

@@ -3,12 +3,13 @@ import type { HubHealth } from '../api'
 import { formatRelativeTime } from '../format'
 import { toggleAppTheme, useAppTheme } from '../theme'
 
-export type Tab = 'overview' | 'syncs' | 'targets' | 'api'
+export type Tab = 'overview' | 'syncs' | 'targets' | 'sources' | 'api'
 
 const TAB_LABELS: Record<Tab, string> = {
   overview: '总览',
   syncs: '同步记录',
-  targets: '目标与源',
+  targets: '目标',
+  sources: '源',
   api: '接口清单',
 }
 
@@ -16,6 +17,7 @@ const NAV: { tab: Tab; icon: ReactNode }[] = [
   { tab: 'overview', icon: <IconOverview /> },
   { tab: 'syncs', icon: <IconSync /> },
   { tab: 'targets', icon: <IconCloud /> },
+  { tab: 'sources', icon: <IconSource /> },
   { tab: 'api', icon: <IconApi /> },
 ]
 
@@ -67,6 +69,16 @@ function IconCloud() {
   return (
     <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
       <path d="M4.6 12.4h7.2a2.6 2.6 0 0 0 .4-5.2 3.8 3.8 0 0 0-7.2-1 2.8 2.8 0 0 0-.4 6.2Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+/** 源：一个包裹 / 立方体。 */
+function IconSource() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <path d="M8 1.8 13.4 4.6v6.8L8 14.2 2.6 11.4V4.6L8 1.8Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M2.8 4.8 8 7.5l5.2-2.7M8 7.5v6.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
     </svg>
   )
 }
