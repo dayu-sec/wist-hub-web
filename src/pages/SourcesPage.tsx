@@ -58,7 +58,7 @@ export function SourcesPage({ topology, onChanged, onOpenSource }: Props) {
       <header className="page-header">
         <div className="page-header__row">
           <div>
-            <h1 className="page-title">源</h1>
+            <h1 className="page-title">订阅</h1>
             <p className="page-summary">
               订阅的 GitHub 仓库清单。管理面只回报名字与非敏感字段，
               <strong>不回声任何凭据</strong>。

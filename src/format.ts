@@ -73,6 +73,14 @@ export function percent(done: number, total: number): number {
 
 export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'gray'
 
+/** 把站内路径补成绝对 URL；已是绝对地址时原样返回。 */
+export function absoluteUrl(path: string, origin?: string): string {
+  if (/^https?:\/\//i.test(path)) return path
+  const base = origin ?? (typeof window === 'undefined' ? '' : window.location.origin)
+  if (!base) return path
+  return `${base}${path.startsWith('/') ? path : `/${path}`}`
+}
+
 /** 状态 → 语义色。闭集与 ctrl 的账本一致：pending/running/ok/failed/skipped。 */
 export function stateTone(state: string | null | undefined): Tone {
   switch ((state ?? '').toLowerCase()) {

@@ -17,6 +17,7 @@ import {
   type TargetsResponse,
 } from '../api'
 import {
+  absoluteUrl,
   formatBytes,
   formatDateTime,
   formatDuration,
@@ -24,6 +25,7 @@ import {
   shortDigest,
   stateLabel,
 } from '../format'
+import { CopyButton } from '../components/CopyButton'
 import { DeleteSourceDialog } from '../components/DeleteSourceDialog'
 import { waitForSyncJob } from '../sync'
 import { Badge, Empty, StateBadge } from '../components/ui'
@@ -97,13 +99,15 @@ export function SourceDetailPage({
     setArtifactsLoading(true)
     try {
       const value = await getSourceArtifacts(component)
+      if (componentRef.current !== component) return
       setArtifacts(value)
       setArtifactsError(null)
     } catch (err) {
+      if (componentRef.current !== component) return
       setArtifacts(null)
       setArtifactsError(err instanceof ApiError ? `${err.message}（${err.code}）` : String(err))
     } finally {
-      setArtifactsLoading(false)
+      if (componentRef.current === component) setArtifactsLoading(false)
     }
   }, [component])
 
@@ -130,7 +134,7 @@ export function SourceDetailPage({
   }, [component])
 
   useEffect(() => {
-    // 切换组件时清空上一条详情的探测结果；下载地址直接加载已有版本（不探测外部仓库）。
+    // 切换组件时清空上一条详情，并自动加载最新镜像 tag / Release 与下载地址。
     setArtifacts(null)
     setArtifactsError(null)
     setArtifactsLoading(false)
@@ -143,8 +147,9 @@ export function SourceDetailPage({
     setEditing(false)
     setEditError(null)
     setDeleting(false)
+    void loadArtifacts()
     void loadDownloads()
-  }, [component, loadDownloads])
+  }, [component, loadArtifacts, loadDownloads])
 
   const latestImageTag = artifacts?.image.tags[0] ?? null
   const latestReleaseTag = artifacts?.releases[0]?.tag_name ?? null
@@ -200,7 +205,7 @@ export function SourceDetailPage({
       if (result.source.component !== component) {
         onRenamed?.(result.source.component)
       } else {
-        await loadDownloads()
+        await Promise.all([loadArtifacts(), loadDownloads()])
         onChanged?.()
       }
     } catch (err) {
@@ -379,7 +384,7 @@ export function SourceDetailPage({
           </div>
           <div className="page-actions">
             <button type="button" className="button button--ghost" onClick={onBack}>
-              返回源列表
+              返回订阅列表
             </button>
           </div>
         </div>
@@ -399,7 +404,7 @@ export function SourceDetailPage({
 
         {source ? (
           <section className="block">
-            <div className="grid">
+            <div className="grid grid--stretch">
               <div className="card">
                 <div className="card__header">
                   <div>
@@ -699,7 +704,7 @@ export function SourceDetailPage({
         ) : null}
 
         <section className="block">
-          <div className="grid">
+          <div className="grid grid--stretch">
             {source?.images ? (
               <div className="card">
                 <div className="card__header">
@@ -760,8 +765,8 @@ export function SourceDetailPage({
                   <p className="inline-error">{artifactsError}</p>
                 ) : (
                   <Empty
-                    title="尚未探测镜像"
-                    hint="点击「探测」读取 registry 的 tags/list（不会自动请求）。"
+                    title="尚未读取镜像 tag"
+                    hint="打开页面会自动读取 registry 的 tags/list；也可以点「探测」重新读取。"
                   />
                 )}
                 {syncMessage?.scope === 'image' ? (
@@ -844,8 +849,8 @@ export function SourceDetailPage({
                 <p className="inline-error">{artifactsError}</p>
               ) : (
                 <Empty
-                  title="尚未探测 Release"
-                  hint="点击「探测」读取 GitHub Releases / assets（不会自动请求）。"
+                  title="尚未读取 Release"
+                  hint="打开页面会自动读取 GitHub Releases / assets；也可以点「探测」重新读取。"
                 />
               )}
               {syncMessage?.scope === 'package' ? (
@@ -917,6 +922,11 @@ export function SourceDetailPage({
                               {activeDownloadGroup.images.map((image) => (
                                 <li key={`${image.target}:${image.reference}`}>
                                   <code className="download-list__value">{image.reference}</code>
+                                  <CopyButton
+                                    value={image.reference}
+                                    label="复制"
+                                    title={`复制镜像引用：${image.reference}`}
+                                  />
                                   {image.state && image.state !== 'source' ? (
                                     <StateBadge state={image.state} />
                                   ) : null}
@@ -955,6 +965,11 @@ export function SourceDetailPage({
                                         {pkg.error ?? '无法签名'}
                                       </span>
                                     )}
+                                    <CopyButton
+                                      value={absoluteUrl(pkg.download_path)}
+                                      label="复制链接"
+                                      title={`复制稳定下载链接：${absoluteUrl(pkg.download_path)}`}
+                                    />
                                     <code className="download-list__path" title="稳定链接">
                                       {pkg.download_path}
                                     </code>

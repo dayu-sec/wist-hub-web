@@ -755,6 +755,10 @@ a:focus-visible {
   align-items: stretch;
 }
 
+.grid--stretch > .card {
+  height: 100%;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -3558,6 +3562,11 @@ a:focus-visible {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.copy-button {
+  flex: 0 0 auto;
+  min-width: 64px;
 }
 
 /* ---------- 确认弹窗（删除源） ---------- */

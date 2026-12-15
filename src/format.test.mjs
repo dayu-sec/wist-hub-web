@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { formatBytes, percent, shortDigest, stateTone } from './format.ts'
+import { absoluteUrl, formatBytes, percent, shortDigest, stateTone } from './format.ts'
 
 test('formatBytes 用二进制单位并保留一位小数', () => {
   assert.equal(formatBytes(0), '0 B')
@@ -29,6 +29,19 @@ test('percent 不会越过 0–100，total=0 时是 0', () => {
   assert.equal(percent(3, 4), 75)
   assert.equal(percent(9, 4), 100)
   assert.equal(percent(-1, 4), 0)
+})
+
+test('absoluteUrl 把站内路径补成绝对地址，绝对地址保持不变', () => {
+  assert.equal(
+    absoluteUrl('/api/downloads/demo/v1/a.tar.gz?storage=txc-cn', 'https://hub.example'),
+    'https://hub.example/api/downloads/demo/v1/a.tar.gz?storage=txc-cn',
+  )
+  assert.equal(absoluteUrl('api/downloads/x', 'https://hub.example'), 'https://hub.example/api/downloads/x')
+  assert.equal(
+    absoluteUrl('https://cos.example/a?sign=1', 'https://hub.example'),
+    'https://cos.example/a?sign=1',
+  )
+  assert.equal(absoluteUrl('/api/downloads/x'), '/api/downloads/x')
 })
 
 test('状态色：ok/uploaded 绿、running 蓝、failed 红、skipped 灰', () => {

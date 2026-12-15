@@ -7,10 +7,10 @@ export type Tab = 'overview' | 'syncs' | 'targets' | 'sources' | 'api'
 
 const TAB_LABELS: Record<Tab, string> = {
   overview: '总览',
-  syncs: '同步记录',
+  syncs: '同步',
   targets: '目标',
-  sources: '源',
-  api: '接口清单',
+  sources: '订阅',
+  api: '接口',
 }
 
 const NAV: { tab: Tab; icon: ReactNode }[] = [
