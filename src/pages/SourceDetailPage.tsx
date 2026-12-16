@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ApiError,
   getComponentDownloads,
@@ -81,6 +81,7 @@ export function SourceDetailPage({
   } | null>(null)
   const [editing, setEditing] = useState(false)
   const [editComponent, setEditComponent] = useState('')
+  const [editGroup, setEditGroup] = useState('')
   const [editRepository, setEditRepository] = useState('')
   const [editRegistry, setEditRegistry] = useState('')
   const [editImages, setEditImages] = useState(true)
@@ -154,10 +155,22 @@ export function SourceDetailPage({
   const latestImageTag = artifacts?.image.tags[0] ?? null
   const latestReleaseTag = artifacts?.releases[0]?.tag_name ?? null
 
+  // 可编辑分组：显式声明的分组；当前源上已有的历史分组也跟着列出。
+  const sourceGroupOptions = useMemo(() => {
+    const names = new Set((topology?.groups ?? []).map((group) => group.name))
+    if (source?.group) names.add(source.group)
+    return [...names].sort((left, right) => left.localeCompare(right))
+  }, [topology, source])
+  const sourceGroupInfo =
+    source?.group
+      ? (topology?.groups ?? []).find((group) => group.name === source.group) ?? null
+      : null
+
   function startEdit() {
     if (!source) return
     // 组件名约定取仓库最后一段；历史数据不一致时默认按仓库名修正（可手动改回）。
     setEditComponent(repoLeaf(source.repository) ?? source.component)
+    setEditGroup(source.group ?? '')
     setEditRepository(source.repository)
     setEditRegistry(source.registry)
     setEditImages(source.images)
@@ -188,6 +201,7 @@ export function SourceDetailPage({
     try {
       const result = await updateSource(component, {
         component: editComponent.trim(),
+        group: editGroup.trim(),
         repository: editRepository.trim(),
         registry: editRegistry.trim(),
         images: editImages,
@@ -384,7 +398,7 @@ export function SourceDetailPage({
           </div>
           <div className="page-actions">
             <button type="button" className="button button--ghost" onClick={onBack}>
-              返回订阅列表
+              返回分组
             </button>
           </div>
         </div>
@@ -396,7 +410,7 @@ export function SourceDetailPage({
             <div className="card">
               <Empty
                 title={`没有找到源 ${component}`}
-                hint="它可能已被移除，或者管理面还没刷新。返回列表重新看一次。"
+                hint="它可能已被移除，或者管理面还没刷新。返回分组重新看一次。"
               />
             </div>
           </section>
@@ -436,6 +450,21 @@ export function SourceDetailPage({
                         spellCheck={false}
                         required
                       />
+                    </label>
+                    <label className="form-field">
+                      <span>分组（选择已有分组；未分组 = 不归组）</span>
+                      <select
+                        className="select"
+                        value={editGroup}
+                        onChange={(event) => setEditGroup(event.target.value)}
+                      >
+                        <option value="">未分组</option>
+                        {sourceGroupOptions.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
                     </label>
                     <label className="form-field">
                       <span>GitHub 仓库（owner/repo）</span>
@@ -529,6 +558,15 @@ export function SourceDetailPage({
                     <div className="kv__row">
                       <dt>组件</dt>
                       <dd>{source.component}</dd>
+                    </div>
+                    <div className="kv__row">
+                      <dt>分组</dt>
+                      <dd>
+                        {source.group ? source.group : <span className="muted">未分组</span>}
+                        {sourceGroupInfo?.description ? (
+                          <span className="cell-sub">{sourceGroupInfo.description}</span>
+                        ) : null}
+                      </dd>
                     </div>
                     <div className="kv__row">
                       <dt>仓库</dt>

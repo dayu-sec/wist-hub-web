@@ -2,6 +2,12 @@ import { useMemo, useState } from 'react'
 import type { RunSummary, TargetsResponse } from '../api'
 import { formatDateTime, formatDuration, shortDigest } from '../format'
 import { Empty, StateBadge } from '../components/ui'
+import {
+  filterSyncRuns,
+  sourceGroupLabel,
+  syncComponentOptions,
+  syncGroupOptions,
+} from '../source'
 
 interface Props {
   runs: RunSummary[]
@@ -12,23 +18,30 @@ interface Props {
 const STATES = ['', 'ok', 'running', 'failed', 'skipped'] as const
 
 export function SyncsPage({ runs, topology, onOpenSync }: Props) {
+  const [group, setGroup] = useState('')
   const [component, setComponent] = useState('')
   const [state, setState] = useState('')
 
-  const components = useMemo(() => {
-    const names = new Set<string>()
-    for (const source of topology?.sources ?? []) names.add(source.component)
-    for (const run of runs) names.add(run.component)
-    return [...names].sort((left, right) => left.localeCompare(right))
-  }, [topology, runs])
-
+  const sources = topology?.sources ?? []
+  const declaredGroups = useMemo(
+    () => (topology?.groups ?? []).map((item) => item.name),
+    [topology],
+  )
+  const runComponents = useMemo(
+    () => [...new Set(runs.map((run) => run.component))],
+    [runs],
+  )
+  const groups = useMemo(
+    () => syncGroupOptions(sources, declaredGroups, runComponents),
+    [sources, declaredGroups, runComponents],
+  )
+  const components = useMemo(
+    () => syncComponentOptions(sources, runComponents, group),
+    [sources, runComponents, group],
+  )
   const filtered = useMemo(
-    () =>
-      runs.filter(
-        (run) =>
-          (!component || run.component === component) && (!state || run.state === state),
-      ),
-    [runs, component, state],
+    () => filterSyncRuns(runs, sources, { group, component, state }),
+    [runs, sources, group, component, state],
   )
 
   return (
@@ -42,6 +55,22 @@ export function SyncsPage({ runs, topology, onOpenSync }: Props) {
             </p>
           </div>
           <div className="page-actions">
+            <select
+              className="select"
+              value={group}
+              onChange={(event) => {
+                setGroup(event.target.value)
+                setComponent('')
+              }}
+              aria-label="按分组筛选"
+            >
+              <option value="">全部分组</option>
+              {groups.map((key) => (
+                <option key={key} value={key}>
+                  {sourceGroupLabel(key)}
+                </option>
+              ))}
+            </select>
             <select
               className="select"
               value={component}
@@ -81,7 +110,7 @@ export function SyncsPage({ runs, topology, onOpenSync }: Props) {
                 hint={
                   runs.length === 0
                     ? '轮询发现新 tag 或手工执行 sync 后，这里会出现记录。'
-                    : '换一个组件 / 状态筛选试试。'
+                    : '换一个分组 / 组件 / 状态筛选试试。'
                 }
               />
             ) : (

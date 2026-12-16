@@ -114,6 +114,7 @@ export interface TargetInfo {
 
 export interface SourceInfo {
   component: string
+  group: string | null
   image: string
   registry: string
   repository: string
@@ -123,8 +124,15 @@ export interface SourceInfo {
   has_credentials: boolean
 }
 
+export interface SourceGroupInfo {
+  name: string
+  description: string | null
+}
+
 export interface TargetsResponse {
   targets: TargetInfo[]
+  /** 显式声明的源分组（可含空组与说明）。 */
+  groups: SourceGroupInfo[]
   sources: SourceInfo[]
 }
 
@@ -132,9 +140,38 @@ export function getTargets(): Promise<TargetsResponse> {
   return request<TargetsResponse>('/api/targets')
 }
 
+export interface GroupResponse {
+  group: string
+  description: string | null
+  groups: SourceGroupInfo[]
+  sources: SourceInfo[]
+}
+
+/** `POST /api/groups`：新建源分组（可空组，可带说明）。 */
+export function createGroup(name: string, description = ''): Promise<GroupResponse> {
+  return request<GroupResponse>('/api/groups', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, description }),
+  })
+}
+
+/** `PUT /api/groups/{name}`：修改分组说明（空串 = 清除）。 */
+export function updateGroupDescription(
+  name: string,
+  description: string,
+): Promise<GroupResponse> {
+  return request<GroupResponse>(`/api/groups/${encodeURIComponent(name)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description }),
+  })
+}
+
 export interface NewSourceInput {
   /** `owner/repo` 或 GitHub URL；后端推导组件名与 ghcr 地址。 */
   repo?: string
+  group?: string
   component?: string
   registry?: string
   repository?: string
@@ -165,6 +202,7 @@ export function addSource(input: NewSourceInput): Promise<AddSourceResponse> {
 export interface UpdateSourceInput {
   /** 新组件名（重命名）；省略时后端在只改仓库路径时自动跟随。 */
   component?: string
+  group?: string
   registry?: string
   repository?: string
   username?: string

@@ -564,6 +564,20 @@ a:focus-visible {
   color: var(--text-4);
 }
 
+.crumb-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.crumb-link:hover {
+  color: var(--text);
+}
+
 .crumb-current {
   overflow: hidden;
   color: var(--text);
@@ -3439,6 +3453,11 @@ a:focus-visible {
   cursor: pointer;
 }
 
+.select--sm {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
 .select:focus-visible {
   outline: 2px solid var(--accent-border);
   outline-offset: 1px;
@@ -3464,6 +3483,11 @@ a:focus-visible {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-2);
+}
+
+.group-edit-form {
+  margin: 0;
+  padding: 10px;
 }
 
 .form-grid {
@@ -3644,6 +3668,64 @@ a:focus-visible {
 
 .form-field--grow {
   flex: 1 1 380px;
+}
+
+.form-field--group {
+  flex: 0 1 200px;
+}
+
+/* 源列表的分组标题行：不可点击，也不抢行 hover。 */
+.table--clickable tbody tr.table__group-row {
+  cursor: default;
+}
+
+.table tbody tr.table__group-row td {
+  padding-top: 10px;
+  padding-bottom: 6px;
+  background: var(--surface-2);
+}
+
+.table tbody tr.table__group-row:hover td {
+  background: var(--surface-2);
+}
+
+.table__group-row .cell-strong {
+  margin-right: 8px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.table__group-row .group-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.table__group-row .group-row .button {
+  margin-left: auto;
+}
+
+/* 源列表：每个分组是一个独立区块，先分组再组内源。 */
+.source-group + .source-group {
+  margin-top: 22px;
+}
+
+.source-group__header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.source-group__title {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.source-group .form-hint {
+  margin: 0;
 }
 
 .repo-preview {

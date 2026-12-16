@@ -13,11 +13,13 @@ import { Shell, type Tab } from './components/Shell'
 import { TokenGate } from './components/TokenGate'
 import { OverviewPage } from './pages/OverviewPage'
 import { ApiPage } from './pages/ApiPage'
+import { GroupsPage } from './pages/GroupsPage'
 import { SourceDetailPage } from './pages/SourceDetailPage'
 import { SyncDetailPage } from './pages/SyncDetailPage'
 import { SyncsPage } from './pages/SyncsPage'
 import { SourcesPage } from './pages/SourcesPage'
 import { TargetsPage } from './pages/TargetsPage'
+import { sourceGroupLabel, UNGROUPED_GROUP } from './source'
 
 const TABS: Tab[] = ['overview', 'syncs', 'targets', 'sources', 'api']
 
@@ -26,9 +28,11 @@ interface Route {
   id: number | null
   /** `#/sources/<component>` 的源详情。 */
   source: string | null
+  /** `#/sources?group=<group>` 的组内源列表；group 可以是 `__ungrouped__`。 */
+  group: string | null
 }
 
-/** hash 路由：`#/overview`、`#/syncs`、`#/syncs/123`、`#/sources/my-component`；刷新 / 分享都能回到同一页。 */
+/** hash 路由：`#/overview`、`#/syncs`、`#/syncs/123`、`#/sources`、`#/sources?group=x`、`#/sources/my-component`。 */
 function parseHash(hash: string): Route {
   const raw = hash.replace(/^#\/?/, '')
   const [pathPart, queryPart = ''] = raw.split('?')
@@ -45,11 +49,23 @@ function parseHash(hash: string): Route {
   } else if (tab === 'sources' && segments[1]) {
     source = decodeURIComponent(segments[1])
   }
+  const params = new URLSearchParams(queryPart)
+  const groupQuery = params.get('group')
+  let group: string | null = null
+  if (tab === 'sources' && !source) {
+    if (groupQuery) {
+      group = groupQuery
+    } else if (params.get('add') === '1') {
+      // 旧链接 `#/sources?add=1`：落到未分组页并直接展开添加表单。
+      group = '__ungrouped__'
+    }
+  }
   const id = tab === 'syncs' && segments[1] ? Number.parseInt(segments[1], 10) : null
   return {
     tab,
     id: id !== null && Number.isFinite(id) ? id : null,
     source,
+    group,
   }
 }
 
@@ -133,7 +149,9 @@ export default function App() {
       ? `#${route.id}`
       : route.tab === 'sources' && route.source
         ? route.source
-        : null
+        : route.tab === 'sources' && route.group
+          ? sourceGroupLabel(route.group)
+          : null
   const page =
     route.tab === 'overview' ? (
       <OverviewPage
@@ -151,18 +169,36 @@ export default function App() {
           topology={topology}
           runs={runs}
           onOpenSync={(id) => navigate(`syncs/${id}`)}
-          onBack={() => navigate('sources')}
+          onBack={() => {
+            const current = topology?.sources.find(
+              (item) => item.component === route.source,
+            )
+            if (!current) {
+              navigate('sources')
+              return
+            }
+            const groupKey = current.group ?? UNGROUPED_GROUP
+            navigate(`sources?group=${encodeURIComponent(groupKey)}`)
+          }}
           onRenamed={(component) => {
             navigate(`sources/${encodeURIComponent(component)}`)
             void refresh()
           }}
           onChanged={() => void refresh()}
         />
-      ) : (
+      ) : route.group ? (
         <SourcesPage
+          group={route.group}
           topology={topology}
+          onBack={() => navigate('sources')}
           onChanged={() => void refresh()}
           onOpenSource={(component) => navigate(`sources/${encodeURIComponent(component)}`)}
+        />
+      ) : (
+        <GroupsPage
+          topology={topology}
+          onChanged={() => void refresh()}
+          onOpenGroup={(group) => navigate(`sources?group=${encodeURIComponent(group)}`)}
         />
       )
     ) : route.tab === 'api' ? (

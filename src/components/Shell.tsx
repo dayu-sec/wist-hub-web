@@ -193,15 +193,23 @@ export function Shell({
             <span className="crumb-sep" aria-hidden="true">
               /
             </span>
-            <span className="crumb-current">{TAB_LABELS[tab]}</span>
             {detail ? (
               <>
+                <button
+                  type="button"
+                  className="crumb-link"
+                  onClick={() => onTab(tab)}
+                >
+                  {TAB_LABELS[tab]}
+                </button>
                 <span className="crumb-sep" aria-hidden="true">
                   /
                 </span>
                 <span className="crumb-current">{detail}</span>
               </>
-            ) : null}
+            ) : (
+              <span className="crumb-current">{TAB_LABELS[tab]}</span>
+            )}
           </nav>
 
           <div className="statusbar-right">

@@ -1,20 +1,47 @@
-import { useMemo, useState } from 'react'
-import { ApiError, addSource, type AddedSource, type TargetsResponse } from '../api'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  ApiError,
+  addSource,
+  updateSource,
+  type AddedSource,
+  type TargetsResponse,
+} from '../api'
 import { Badge, Empty } from '../components/ui'
-import { deriveRepo, filterSources, type ReleaseFilterMode } from '../source'
+import {
+  availableSourceGroups,
+  deriveRepo,
+  filterSources,
+  sourceGroupLabel,
+  sourceGroupKey,
+  UNGROUPED_GROUP,
+  type ReleaseFilterMode,
+} from '../source'
 
 interface Props {
+  /** 分组 key：真实分组名，或 `__ungrouped__`（未分组）。 */
+  group: string
   topology: TargetsResponse | null
-  /** 新增 / 删除源之后让 App 重新拉一次管理面（列表 / 矩阵都会更新）。 */
+  /** 返回订阅分组列表页。 */
+  onBack?: () => void
+  /** 新增 / 修改源之后让 App 重新拉一次管理面。 */
   onChanged?: () => void
   /** 点行进入源详情。 */
   onOpenSource?: (component: string) => void
 }
 
-export function SourcesPage({ topology, onChanged, onOpenSource }: Props) {
-  // `#/sources?add=1` 直接展开表单（可分享 / 收藏成「添加源」入口）。
+export function SourcesPage({
+  group,
+  topology,
+  onBack,
+  onChanged,
+  onOpenSource,
+}: Props) {
+  // `#/sources?group=x&add=1` 直接展开表单（分组页「添加源」入口）。
   const [open, setOpen] = useState(() => window.location.hash.includes('add=1'))
   const [repo, setRepo] = useState('')
+  const [addGroup, setAddGroup] = useState(() =>
+    group === UNGROUPED_GROUP ? '' : group,
+  )
   const [withImages, setWithImages] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -22,12 +49,59 @@ export function SourcesPage({ topology, onChanged, onOpenSource }: Props) {
   const [notes, setNotes] = useState<string[]>([])
   const [filter, setFilter] = useState('')
   const [releaseMode, setReleaseMode] = useState<ReleaseFilterMode>('')
+  const [assigning, setAssigning] = useState<string | null>(null)
+  const [assignError, setAssignError] = useState<string | null>(null)
 
+  const groupLabel = sourceGroupLabel(group)
   const derived = deriveRepo(repo)
-  const filteredSources = useMemo(
-    () => filterSources(topology?.sources ?? [], filter, releaseMode),
-    [topology, filter, releaseMode],
+  const selectableGroups = useMemo(
+    () =>
+      availableSourceGroups(
+        topology?.sources ?? [],
+        (topology?.groups ?? []).map((group) => group.name),
+      ).filter((key) => key !== UNGROUPED_GROUP),
+    [topology],
   )
+  const filteredSources = useMemo(
+    () => filterSources(topology?.sources ?? [], filter, releaseMode, group),
+    [topology, filter, releaseMode, group],
+  )
+  const groupSourceCount = useMemo(
+    () =>
+      (topology?.sources ?? []).filter((source) => sourceGroupKey(source) === group)
+        .length,
+    [topology, group],
+  )
+
+  useEffect(() => {
+    // 切换分组时重置添加表单里的默认归属组。
+    setAddGroup(group === UNGROUPED_GROUP ? '' : group)
+    const hash = window.location.hash
+    if (hash.includes('add=1')) setOpen(true)
+  }, [group])
+
+  useEffect(() => {
+    function syncFromHash() {
+      const hash = window.location.hash
+      if (!hash.includes('add=1')) return
+      setOpen(true)
+    }
+    window.addEventListener('hashchange', syncFromHash)
+    return () => window.removeEventListener('hashchange', syncFromHash)
+  }, [])
+
+  async function assignGroup(component: string, nextGroup: string) {
+    setAssigning(component)
+    setAssignError(null)
+    try {
+      await updateSource(component, { group: nextGroup })
+      onChanged?.()
+    } catch (err) {
+      setAssignError(err instanceof ApiError ? `${err.message}（${err.code}）` : String(err))
+    } finally {
+      setAssigning(null)
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -39,10 +113,15 @@ export function SourcesPage({ topology, onChanged, onOpenSource }: Props) {
     setSaving(true)
     setError(null)
     try {
-      const result = await addSource({ repo: value, images: withImages })
+      const result = await addSource({
+        repo: value,
+        group: addGroup.trim() || undefined,
+        images: withImages,
+      })
       setAdded(result.source)
       setNotes(result.notes)
       setRepo('')
+      setAddGroup(group === UNGROUPED_GROUP ? '' : group)
       setWithImages(true)
       setOpen(false)
       onChanged?.()
@@ -53,18 +132,23 @@ export function SourcesPage({ topology, onChanged, onOpenSource }: Props) {
     }
   }
 
+  const hasFilter = filter.trim() !== '' || releaseMode !== ''
+
   return (
     <div className="page-shell">
       <header className="page-header">
         <div className="page-header__row">
           <div>
-            <h1 className="page-title">订阅</h1>
+            <h1 className="page-title">{groupLabel}</h1>
             <p className="page-summary">
-              订阅的 GitHub 仓库清单。管理面只回报名字与非敏感字段，
+              组内源列表（共 {groupSourceCount} 个源）。管理面只回报名字与非敏感字段，
               <strong>不回声任何凭据</strong>。
             </p>
           </div>
           <div className="page-actions">
+            <button type="button" className="button button--ghost" onClick={onBack}>
+              返回分组列表
+            </button>
             <input
               className="input source-filter"
               type="search"
@@ -93,7 +177,7 @@ export function SourcesPage({ topology, onChanged, onOpenSource }: Props) {
           <div className="card">
             <div className="card__header">
               <div>
-                <h2 className="card__title">订阅的源</h2>
+                <h2 className="card__title">组内源</h2>
                 <p className="card__subtitle">
                   只填 GitHub 仓库即可：组件名取仓库名，镜像按{' '}
                   <code>ghcr.io/&lt;owner&gt;/&lt;repo&gt;</code> 推导。
@@ -128,6 +212,22 @@ export function SourcesPage({ topology, onChanged, onOpenSource }: Props) {
                       required
                     />
                   </label>
+                  <label className="form-field form-field--group">
+                    <span>分组</span>
+                    <select
+                      className="select"
+                      value={addGroup}
+                      onChange={(event) => setAddGroup(event.target.value)}
+                      aria-label="源分组"
+                    >
+                      <option value="">未分组</option>
+                      {selectableGroups.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <button className="button button--primary" type="submit" disabled={saving}>
                     {saving ? '添加中…' : '添加'}
                   </button>
@@ -136,6 +236,7 @@ export function SourcesPage({ topology, onChanged, onOpenSource }: Props) {
                     type="button"
                     onClick={() => {
                       setRepo('')
+                      setAddGroup(group === UNGROUPED_GROUP ? '' : group)
                       setError(null)
                       setOpen(false)
                     }}
@@ -188,10 +289,19 @@ export function SourcesPage({ topology, onChanged, onOpenSource }: Props) {
               </p>
             ) : null}
 
-            {!topology || topology.sources.length === 0 ? (
-              <Empty title="还没有订阅任何源" hint="在 wist-hub-ctrl.toml 的 [[sources]] 里登记。" />
+            {assignError ? <p className="inline-error">{assignError}</p> : null}
+
+            {!topology ? (
+              <Empty title="正在读取源配置…" />
             ) : filteredSources.length === 0 ? (
-              <Empty title="没有匹配的源" hint="换一个关键词或筛选条件试试。" />
+              <Empty
+                title={hasFilter ? '没有匹配的源' : '该分组还没有源'}
+                hint={
+                  hasFilter
+                    ? '换一个关键词或筛选条件试试。'
+                    : '点右上角「添加源」把源放进这个分组。'
+                }
+              />
             ) : (
               <div className="table-wrap">
                 <table className="table table--clickable">
@@ -238,6 +348,25 @@ export function SourcesPage({ topology, onChanged, onOpenSource }: Props) {
                         </td>
                         <td>
                           <div className="row-actions">
+                            <select
+                              className="select select--sm"
+                              value={source.group ?? ''}
+                              disabled={assigning === source.component}
+                              onChange={(event) =>
+                                void assignGroup(source.component, event.target.value)
+                              }
+                              onClick={(event) => event.stopPropagation()}
+                              onKeyDown={(event) => event.stopPropagation()}
+                              aria-label={`设置 ${source.component} 的分组`}
+                              title="归属组"
+                            >
+                              <option value="">未分组</option>
+                              {selectableGroups.map((name) => (
+                                <option key={name} value={name}>
+                                  {name}
+                                </option>
+                              ))}
+                            </select>
                             <button
                               type="button"
                               className="button button--sm button--ghost"
